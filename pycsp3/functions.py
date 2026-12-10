@@ -3976,8 +3976,7 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
         lengths = list(lengths)
     if len(origins) == 2 and isinstance(lengths, (tuple, list)) and len(lengths) == 2 and all(
             isinstance(t, (list, tuple)) for t in [origins[0], origins[1], lengths[0], lengths[1]]) and len(
-        origins[0]) != 2:
-        assert len(origins[0]) == len(origins[1]) == len(lengths[0]) == len(lengths[1])
+        origins[0]) not in (1, 2) and len(origins[0]) == len(origins[1]) == len(lengths[0]) == len(lengths[1]):
         origins = [(origins[0][i], origins[1][i]) for i in range(len(origins[0]))]
         lengths = [(lengths[0][i], lengths[1][i]) for i in range(len(lengths[0]))]
     lengths = [lengths for _ in range(len(origins))] if isinstance(lengths, int) else lengths
@@ -3985,6 +3984,16 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     if len(origins) != len(lengths):
         error("NoOverlap() requires as many lengths as origins, which is not the case with " + str(len(origins)) + " origins and "
               + str(len(lengths)) + " lengths")
+    if any(isinstance(t, tuple) for t in origins + lengths):  # if boxes
+        for origin, length in zip(origins, lengths):
+            if not isinstance(origin, tuple) or not isinstance(length, tuple) or len(origin) != len(length):
+                error("NoOverlap() with boxes requires the origin and the length of each box to be tuples of the same size, which is not the case of "
+                      + str(origin) + " and " + str(length))
+            if len(origin) < 2:
+                error("NoOverlap() with boxes requires at least two dimensions, which is not the case of the origin " + str(origin))
+            if len(origin) != len(origins[0]):
+                error("The boxes of NoOverlap() must all have the same dimension, which is not the case of the origins " + str(origins[0])
+                      + " and " + str(origin))
     _avoid_mixed_list(origins)
     checkType(origins, [int, Variable])
     _avoid_mixed_list(lengths)

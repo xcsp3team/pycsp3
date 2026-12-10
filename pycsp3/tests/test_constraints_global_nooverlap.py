@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-DIMENSIONS = "#328: the dimensions of the boxes (origins and lengths) are not checked (a file that is not valid is generated)"
 TRANSPOSED = ("#329: origins and lengths given by dimension ([x, y], [w, h]) are taken as boxes when there are two boxes, and two boxes of "
               "three dimensions are taken as three boxes of two dimensions")
 INTEGER_ORIGINS_3D = "#330: an integer origin of a box of three dimensions is written as such (XCSP3 requires variables)"
@@ -741,11 +740,6 @@ def test_nooverlap_with_a_single_box(run):
 # --------------------------------------------------------------------------------------------------- invalid cases
 
 INVALID_CASES = [
-    ("origins=[(x[i], y[i]) for i in range(3)], lengths=2", "#328"),  # dimensions
-    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[1, 2, 1]", "#328"),
-    ("origins=[(x[i], y[i]) for i in range(2)], lengths=[(1, 1, 1), (1, 1)]", "#328"),
-    ("origins=[(x[0], y[0]), x[1]], lengths=[(1, 1), 2]", "#328"),
-    ("origins=[(x[0],), (x[1],)], lengths=[(1,), (1,)]", "#328"),
     ("origins=x, lengths=None", "#333"),  # missing or invalid arguments
     ("origins=None, lengths=[1, 2, 3]", "#333"),
     ("", "#333"),
@@ -761,7 +755,7 @@ INVALID_CASES = [
     ("origins=x, lengths=[1, 2, 1], zero_ignored=0", "#332"),
     ("origins=x, lengths=[-1, 2, 1]", "#340"),
 ]
-MARKS = {"#328": DIMENSIONS, "#332": ZERO_IGNORED, "#333": INVALID, "#340": NEGATIVE}
+MARKS = {"#332": ZERO_IGNORED, "#333": INVALID, "#340": NEGATIVE}
 
 
 @pytest.mark.parametrize("arguments", [pytest.param(a, marks=bug(MARKS[p]) if p else ()) for a, p in INVALID_CASES])
@@ -784,6 +778,32 @@ def test_nooverlap_with_different_numbers_of_origins_and_lengths(run, arguments,
     r = run(XY3 + "m = VarArray(size=[2, 2], dom=range(3))\n" + f"satisfy(NoOverlap({arguments}))")
     assert_fails(r)
     assert f"requires as many lengths as origins, which is not the case with {n_origins} origins and {n_lengths} lengths" in r.stdout, r.report()
+
+
+SAME_SIZE = "requires the origin and the length of each box to be tuples of the same size, which is not the case of "
+TWO_DIMENSIONS = "requires at least two dimensions, which is not the case of the origin "
+SAME_DIMENSION = "must all have the same dimension, which is not the case of the origins "
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=2", SAME_SIZE + "(x[0], y[0]) and 2"),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=1", SAME_SIZE + "(x[0], y[0]) and 1"),  # not replaced by allDifferent
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[1, 2, 1]", SAME_SIZE + "(x[0], y[0]) and 1"),
+    ("tasks=[((x[i], y[i]), 2) for i in range(3)]", SAME_SIZE + "(x[0], y[0]) and 2"),
+    ("origins=x, lengths=[(1, 2), (1, 2), (1, 2)]", SAME_SIZE + "x[0] and (1, 2)"),
+    ("origins=[(x[0], y[0]), x[1]], lengths=[(1, 1), 2]", SAME_SIZE + "x[1] and 2"),
+    ("origins=[(x[i], y[i]) for i in range(2)], lengths=[(1, 1, 1), (1, 1)]", SAME_SIZE + "(x[0], y[0]) and (1, 1, 1)"),
+    ("origins=[x, y], lengths=[[1, 2], [2, 1]]", SAME_SIZE + "(x[0], x[1], x[2]) and (1, 2)"),  # given by dimension
+    ("origins=[(x[0],), (x[1],)], lengths=[(1,), (1,)]", TWO_DIMENSIONS + "(x[0],)"),
+    ("origins=[(x[i],) for i in range(3)], lengths=[(1,), (1,), (2,)]", TWO_DIMENSIONS + "(x[0],)"),
+    ("origins=[(x[0], y[0]), (x[1], y[1], x[2])], lengths=[(1, 1), (1, 1, 1)]", SAME_DIMENSION + "(x[0], y[0]) and (x[1], y[1], x[2])"),
+    ("origins=[(x[1], y[1], x[2]), (x[0], y[0])], lengths=[(1, 1, 1), (1, 1)]", SAME_DIMENSION + "(x[1], y[1], x[2]) and (x[0], y[0])"),
+])
+def test_nooverlap_with_invalid_dimensions(run, arguments, message):
+    # an explicit error, instead of a file that is not valid (#328)
+    r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert message in r.stdout, r.report()
 
 
 def test_nooverlap_on_symbolic_variables(run, solver):
