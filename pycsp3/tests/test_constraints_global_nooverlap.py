@@ -826,6 +826,33 @@ def test_invalid_nooverlap(run, arguments):
     assert_fails(run(XY3 + f"satisfy(NoOverlap({arguments}))"))
 
 
+@pytest.mark.parametrize("arguments, name, index", [
+    ("origins=h, lengths=[2, 3, 2]", "origins", 1),
+    ("origins=h, lengths=1", "origins", 1),  # not replaced by allDifferent
+    ("tasks=[(h[i], 2) for i in range(3)]", "origins", 1),
+    ("origins=[(h[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, 1), (2, 2)]", "origins", 1),
+    ("origins=[h, y], lengths=[[1, 2, 2], [2, 1, 2]]", "origins", 1),  # given by dimension
+    ("origins=[(x[0], y[0]), (x[1], y[1]), None], lengths=[(1, 2), (2, 1), (2, 2)]", "origins", 2),
+    ("origins=x, lengths=h", "lengths", 1),
+    ("origins=x, lengths=[2, 2, None]", "lengths", 2),
+    ("tasks=[(x[0], None), (x[1], 2)]", "lengths", 0),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, None), (2, 2)]", "lengths", 1),
+    ("origins=h, lengths=h", "origins", 1),
+])
+def test_nooverlap_with_holes(run, arguments, name, index):
+    # an explicit error, instead of None written in the file (#342): the user has to discard the holes
+    r = run(XY3 + "h = VarArray(size=3, dom=lambda i: None if i == 1 else range(5))\n" + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert f"The {name} of NoOverlap() cannot contain None (e.g., a hole of an array), which is the case at index {index}" in r.stdout, r.report()
+
+
+def test_nooverlap_with_holes_discarded_by_the_user(run):
+    r = run("h = VarArray(size=3, dom=lambda i: None if i == 1 else range(5))\n"
+            + "satisfy(NoOverlap((h[i], i + 1) for i in range(3) if h[i] is not None))")
+    assert r.ok, r.report()
+    assert [_text(r.xml.find("constraints/noOverlap/" + tag)) for tag in ("origins", "lengths")] == ["h[0] h[2]", "1 3"], r.report()
+
+
 @pytest.mark.parametrize("arguments, message", [
     ("origins=x, lengths=[-1, 2, 1]", "which is the case of -1"),
     ("origins=x, lengths=-2", "which is the case of -2"),

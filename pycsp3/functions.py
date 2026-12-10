@@ -4004,6 +4004,10 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     if len(origins) <= 1:  # whatever the form is (#334), and before introducing auxiliary variables
         warning("A constraint NoOverlap discarded because defined with " + str(len(origins)) + " task", "nooverlap_" + str(len(origins)) + "_task")
         return ConstraintDummyConstant(1)
+    for name, terms in (("origins", origins), ("lengths", lengths)):
+        for i, t in enumerate(terms):
+            if any(v is None for v in flatten(t, keep_none=True, call_cp_array=False)):
+                error("The " + name + " of NoOverlap() cannot contain None (e.g., a hole of an array), which is the case at index " + str(i))
     for v in flatten(lengths, call_cp_array=False):  # expressions are not checked, as the bounds of their values are only approximated
         if isinstance(v, int) and v < 0:
             error("The lengths of NoOverlap() cannot be negative, which is the case of " + str(v))
