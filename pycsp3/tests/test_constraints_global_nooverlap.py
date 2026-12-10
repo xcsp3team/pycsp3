@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-SIZES = "#327: the sizes of origins and lengths are not checked (a file that is not valid is generated)"
 DIMENSIONS = "#328: the dimensions of the boxes (origins and lengths) are not checked (a file that is not valid is generated)"
 TRANSPOSED = ("#329: origins and lengths given by dimension ([x, y], [w, h]) are taken as boxes when there are two boxes, and two boxes of "
               "three dimensions are taken as three boxes of two dimensions")
@@ -742,16 +741,11 @@ def test_nooverlap_with_a_single_box(run):
 # --------------------------------------------------------------------------------------------------- invalid cases
 
 INVALID_CASES = [
-    ("origins=x, lengths=[1, 2]", "#327"),  # sizes
-    ("origins=x[:2], lengths=[1, 2, 3]", "#327"),
-    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 1), (1, 1)]", "#327"),
     ("origins=[(x[i], y[i]) for i in range(3)], lengths=2", "#328"),  # dimensions
-    ("origins=[(x[i], y[i]) for i in range(3)], lengths=(1, 2)", "#328"),
     ("origins=[(x[i], y[i]) for i in range(3)], lengths=[1, 2, 1]", "#328"),
     ("origins=[(x[i], y[i]) for i in range(2)], lengths=[(1, 1, 1), (1, 1)]", "#328"),
     ("origins=[(x[0], y[0]), x[1]], lengths=[(1, 1), 2]", "#328"),
     ("origins=[(x[0],), (x[1],)], lengths=[(1,), (1,)]", "#328"),
-    ("origins=m, lengths=[1, 2, 1, 1]", "#328"),  # the rows of the matrix are boxes
     ("origins=x, lengths=None", "#333"),  # missing or invalid arguments
     ("origins=None, lengths=[1, 2, 3]", "#333"),
     ("", "#333"),
@@ -767,13 +761,29 @@ INVALID_CASES = [
     ("origins=x, lengths=[1, 2, 1], zero_ignored=0", "#332"),
     ("origins=x, lengths=[-1, 2, 1]", "#340"),
 ]
-MARKS = {"#327": SIZES, "#328": DIMENSIONS, "#332": ZERO_IGNORED, "#333": INVALID, "#340": NEGATIVE}
+MARKS = {"#328": DIMENSIONS, "#332": ZERO_IGNORED, "#333": INVALID, "#340": NEGATIVE}
 
 
 @pytest.mark.parametrize("arguments", [pytest.param(a, marks=bug(MARKS[p]) if p else ()) for a, p in INVALID_CASES])
 def test_invalid_nooverlap(run, arguments):
     code = XY3 + "m = VarArray(size=[2, 2], dom=range(3))\n"
     assert_fails(run(code + f"satisfy(NoOverlap({arguments}))"))
+
+
+@pytest.mark.parametrize("arguments, n_origins, n_lengths", [
+    ("origins=x, lengths=[1, 2]", 3, 2),
+    ("origins=x[:2], lengths=[1, 2, 3]", 2, 3),
+    ("origins=x, lengths=[1, 1]", 3, 2),  # not replaced by allDifferent
+    ("origins=x, lengths=[]", 3, 0),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 1), (1, 1)]", 3, 2),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=(1, 2)", 3, 2),
+    ("origins=m, lengths=[1, 2, 1, 1]", 2, 4),  # the rows of the matrix are boxes
+])
+def test_nooverlap_with_different_numbers_of_origins_and_lengths(run, arguments, n_origins, n_lengths):
+    # an explicit error, instead of a file that is not valid (#327)
+    r = run(XY3 + "m = VarArray(size=[2, 2], dom=range(3))\n" + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert f"requires as many lengths as origins, which is not the case with {n_origins} origins and {n_lengths} lengths" in r.stdout, r.report()
 
 
 def test_nooverlap_on_symbolic_variables(run, solver):

@@ -3982,6 +3982,9 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
         lengths = [(lengths[0][i], lengths[1][i]) for i in range(len(lengths[0]))]
     lengths = [lengths for _ in range(len(origins))] if isinstance(lengths, int) else lengths
     origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
+    if len(origins) != len(lengths):
+        error("NoOverlap() requires as many lengths as origins, which is not the case with " + str(len(origins)) + " origins and "
+              + str(len(lengths)) + " lengths")
     _avoid_mixed_list(origins)
     checkType(origins, [int, Variable])
     _avoid_mixed_list(lengths)
