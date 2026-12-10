@@ -4011,6 +4011,10 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
             if len(origin) != len(origins[0]):
                 error("The boxes of NoOverlap() must all have the same dimension, which is not the case of the origins " + str(origins[0])
                       + " and " + str(origin))
+    for name, terms in (("origins", origins), ("lengths", lengths)):
+        for v in flatten(terms, call_cp_array=False):
+            if type(v) is bool:  # bool being a subclass of int, it would be accepted by checkType()
+                error("NoOverlap() does not accept Booleans as " + name + ", which is the case of " + str(v))
     checkType(origins, [int, Variable])
     # only variables are authorized in origins, whatever the number of dimensions is: the integers are replaced
     origins = [tuple(auxiliary().replace_int(v) if isinstance(v, int) else v for v in t) if isinstance(t, tuple) else

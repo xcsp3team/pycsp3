@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-BOOLEAN = "#331: a Boolean length is written True/False in the XCSP3 file"
 ZERO_IGNORED = "#332: the value of zero_ignored is not checked (written as zeroIgnored=\"none\", or discarded)"
 INVALID = "#333: invalid arguments stop with an assert without message or a Python error raised inside PyCSP3"
 LESS_THAN_TWO = "#334: a constraint NoOverlap with less than two tasks given by origins and lengths, or a single box, is not discarded consistently"
@@ -763,15 +762,6 @@ def test_xcsp3_nooverlap_integer_origins(run, arguments, origins):
     assert _text(r.xml.find("constraints/noOverlap/origins")) == origins, r.report()
 
 
-@pytest.mark.parametrize("lengths", ["[True, 2, 1]", "[(True, 1), (1, 1), (1, 1)]"], ids=["1D", "2D"])
-@bug(BOOLEAN)
-def test_xcsp3_nooverlap_with_a_boolean_length(run, lengths):
-    # a Boolean is not an integer for XCSP3: either it is refused, or it is written 1
-    origins = "x" if "(" not in lengths else "[(x[i], y[i]) for i in range(3)]"
-    r = run(XY3 + f"satisfy(NoOverlap(origins={origins}, lengths={lengths}))")
-    assert not r.ok or "True" not in _text(r.xml.find("constraints/noOverlap/lengths")), r.report()
-
-
 # ------------------------------------------------------------------------------------------- degenerated cases
 
 @pytest.mark.parametrize("arguments, n", [("tasks=[(x[0], 1)]", 1), ("tasks=[]", 0), ("origins=x[:1], lengths=[1]", 1),
@@ -861,6 +851,25 @@ def test_nooverlap_with_invalid_dimensions(run, arguments, message):
     r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
     assert_fails(r)
     assert message in r.stdout, r.report()
+
+
+@pytest.mark.parametrize("arguments, name, value", [
+    ("origins=x, lengths=[True, 2, 1]", "lengths", True),
+    ("origins=x, lengths=[2, 1, False]", "lengths", False),
+    ("origins=x, lengths=[True, True, True]", "lengths", True),  # not replaced by allDifferent
+    ("origins=x, lengths=True", "lengths", True),  # not replaced by allDifferent
+    ("tasks=[(x[0], True), (x[1], 2)]", "lengths", True),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(True, 1), (1, 1), (1, 1)]", "lengths", True),
+    ("origins=[x, y], lengths=[[1, 2, 1], [1, False, 1]]", "lengths", False),  # given by dimension
+    ("origins=x, lengths=[x[0] in {1, 2}, 2, 1]", "lengths", True),  # 'in' is evaluated as a Boolean by Python
+    ("origins=[x[0], True, x[1]], lengths=[2, 2, 1]", "origins", True),
+    ("origins=[(x[0], y[0]), (x[1], False)], lengths=[(1, 1), (2, 1)]", "origins", False),
+])
+def test_nooverlap_with_booleans(run, arguments, name, value):
+    # an explicit error, instead of True or False written in the file (#331)
+    r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert f"NoOverlap() does not accept Booleans as {name}, which is the case of {value}" in r.stdout, r.report()
 
 
 def test_nooverlap_on_symbolic_variables(run, solver):
