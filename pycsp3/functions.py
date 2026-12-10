@@ -2143,6 +2143,9 @@ def AllDifferent(term, *others, excepting=None, matrix=False):
         else:
             return [AllDifferent(row) for row in matrix] + [AllDifferent(col) for col in columns(matrix)]
     terms = flatten(term, others)
+    for t in terms:
+        if type(t) is bool:  # bool being a subclass of int, it would be taken as an integer below (#343)
+            error("AllDifferent() does not accept Booleans as terms, which is the case of " + str(t))
     if len(terms) == 0 or (len(terms) == 1 and isinstance(terms[0], (Variable, Node))):  # integers alone are reported just below
         return None
     V = sorted(term for term in terms if isinstance(term, int))
