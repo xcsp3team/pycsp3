@@ -347,7 +347,7 @@ class OpOverrider:
         ECtr.__rand__ = EMetaCtr.__rand__ = Variable.__rand__ = Node.__rand__ = OpOverrider.__rand__
         ECtr.__or__ = EMetaCtr.__or__ = Variable.__or__ = Node.__or__ = OpOverrider.__or__
         ECtr.__ror__ = EMetaCtr.__ror__ = Variable.__ror__ = Node.__ror__ = OpOverrider.__ror__
-        ECtr.__invert__ = Node.__invert__ = OpOverrider.__invert__  # we keep __invert__ for Variable
+        ECtr.__invert__ = EMetaCtr.__invert__ = Node.__invert__ = OpOverrider.__invert__  # we keep __invert__ for Variable
         ECtr.__xor__ = EMetaCtr.__xor__ = Variable.__xor__ = Node.__xor__ = OpOverrider.__xor__
         ECtr.__rxor__ = EMetaCtr.__rxor__ = Variable.__rxor__ = Node.__rxor__ = OpOverrider.__rxor__
         Variable.__rshift__ = Node.__rshift__ = OpOverrider.__rshift__  # TODO ECtr and EMetaCtr too?
@@ -388,7 +388,7 @@ class OpOverrider:
         ECtr.__rand__ = EMetaCtr.__rand__ = Variable.__rand__ = Node.__rand__ = None
         ECtr.__or__ = EMetaCtr.__or__ = Variable.__or__ = Node.__or__ = None
         ECtr.__ror__ = EMetaCtr.__ror__ = Variable.__ror__ = Node.__ror__ = None
-        ECtr.__invert__ = Node.__invert__ = None  # we keep __invert__ for Variable
+        ECtr.__invert__ = EMetaCtr.__invert__ = Node.__invert__ = None  # we keep __invert__ for Variable
         ECtr.__xor__ = EMetaCtr.__xor__ = Variable.__xor__ = Node.__xor__ = None
         ECtr.__rxor__ = EMetaCtr.__rxor__ = Variable.__rxor__ = Node.__rxor__ = None
         Variable.__rshift__ = Node.__rshift__ = None
@@ -737,6 +737,8 @@ class OpOverrider:
     def __invert__(self):
         if isinstance(self, PartialConstraint):
             self = self._boolean()
+        if isinstance(self, EMetaCtr):
+            return functions.Not(self, meta=True)
         if isinstance(self, ECtr):
             gi = global_indirection(self.constraint)
             if gi is None:
