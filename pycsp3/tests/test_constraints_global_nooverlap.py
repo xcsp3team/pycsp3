@@ -16,10 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-MINI_2D = "#335: with -mini, NoOverlap in two dimensions fails (TypeError: dom.smallest_value without parentheses)"
-MINI_VARIABLE_LENGTHS = "#336: with -mini, a NoOverlap with variable lengths is discarded silently (warning: a node is evaluated as a Boolean)"
-MINI_ZERO = "#337: with -mini, the tasks of length 0 are not discarded (the tables encode zeroIgnored=false)"
-MINI_ZERO_IGNORED = "#338: with -mini, zero_ignored=False stops with an assert without message"
 META_NEGATION = "#339: ~NoOverlap(...) with the option -use_meta raises a TypeError inside PyCSP3"
 NEGATIVE = "#340 (question): negative lengths are accepted silently"
 TASKS_ZIP = "#341: tasks given by a zip stop with a TypeError (object of type 'zip' has no len()), whereas origins and lengths can be zips"
@@ -681,27 +677,32 @@ def test_nooverlap_mini_with_expressions(run, solver):
           lambda *t: no_overlap1((t[0] + 1, t[1], t[2]), [1, 2, 1]), args=["-mini"])
 
 
+@pytest.mark.parametrize("zero_ignored", [True, False])
 @pytest.mark.parametrize("lengths", [[0, 2, 1], [0, 0, 2]])
-def test_nooverlap_mini_with_zero_lengths(run, solver, request, lengths):
-    request.applymarker(bug(MINI_ZERO))
-    check(run, solver, X3 + f"satisfy(NoOverlap(origins=x, lengths={lengths}))", D3, lambda *t: no_overlap1(t, lengths), args=["-mini"])
+def test_nooverlap_mini_with_zero_lengths(run, solver, lengths, zero_ignored):
+    # no table for a task of length 0, unless zero_ignored is False (#337, #338); x[0] != 4 because a model without constraint is not solved
+    check(run, solver, X3 + f"satisfy(NoOverlap(origins=x, lengths={lengths}, zero_ignored={zero_ignored}), x[0] != 4)", D3,
+          lambda *t: t[0] != 4 and no_overlap1(t, lengths, zero_ignored), args=["-mini"])
 
 
-@bug(MINI_ZERO_IGNORED)
-def test_nooverlap_mini_with_zero_ignored_false(run, solver):
-    check(run, solver, X3 + "satisfy(NoOverlap(origins=x, lengths=[0, 2, 1], zero_ignored=False))", D3,
-          lambda *t: no_overlap1(t, [0, 2, 1], False), args=["-mini"])
+@pytest.mark.parametrize("lengths, zero_ignored", [(L2, True), ([(0, 2), (2, 1), (1, 1)], True), ([(0, 2), (2, 1), (1, 1)], False)])
+def test_nooverlap_mini_2d(run, solver, lengths, zero_ignored):
+    # starred tables on four variables (#335)
+    code = XY3 + f"satisfy(NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths={lengths}, zero_ignored={zero_ignored}))"
+    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), lengths, zero_ignored), args=["-mini"])
 
 
-@bug(MINI_VARIABLE_LENGTHS)
-def test_nooverlap_mini_with_variable_lengths(run, solver):
-    check(run, solver, XL + "satisfy(NoOverlap(origins=x, lengths=l))", DXL, lambda *t: no_overlap1(t[:3], t[3:]), args=["-mini"])
-
-
-@bug(MINI_2D)
-def test_nooverlap_mini_2d(run, solver):
-    code = XY3 + "satisfy(NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, 1), (1, 1)]))"
-    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), L2), args=["-mini"])
+@pytest.mark.parametrize("arguments, message", [
+    ("origins=x, lengths=y", "variable lengths"),
+    ("origins=x, lengths=[1, y[0], 2]", "variable lengths"),
+    ("origins=[(x[i], y[i]) for i in range(2)], lengths=[(1, x[2]), (2, 1)]", "variable lengths"),
+    ("origins=[(x[i], y[i], x[2]) for i in range(2)], lengths=[(1, 1, 2), (2, 1, 1)]", "more than two dimensions"),
+])
+def test_nooverlap_mini_not_accepted(run, arguments, message):
+    # an explicit error, instead of a constraint that is lost (#336), or whose dimensions are lost
+    r = run(XY3 + f"satisfy(NoOverlap({arguments}))", args=["-mini"])
+    assert_fails(r)
+    assert f"NoOverlap() with {message} is not accepted with the option -mini" in r.stdout, r.report()
 
 
 # ----------------------------------------------------------------------------------------------------- XCSP3 files

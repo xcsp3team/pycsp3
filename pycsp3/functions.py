@@ -4036,13 +4036,16 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
             lengths = [(auxiliary().replace_int(u) if b0 and isinstance(u, int) else u, auxiliary().replace_int(v) if b1 and isinstance(v, int) else v)
                        for (u, v) in lengths]
     if options.mini:
-        assert zero_ignored is True  # for the moment
+        error_if(any(isinstance(v, Variable) for v in flatten(lengths)), "NoOverlap() with variable lengths is not accepted with the option -mini")
+        error_if(isinstance(origins[0], tuple) and len(origins[0]) > 2, "NoOverlap() with more than two dimensions is not accepted with the option -mini")
         t = []
         if isinstance(origins[0], Variable):  # 1D
             for i in range(len(origins)):
                 for j in range(i + 1, len(origins)):
                     xi, xj = origins[i], origins[j]
                     li, lj = lengths[i], lengths[j]
+                    if zero_ignored and 0 in (li, lj):
+                        continue
                     if xi.dom.greatest_value() + li <= xj.dom.smallest_value() or xj.dom.greatest_value() + lj <= xi.dom.smallest_value():
                         continue
                     t.append((xi, xj) in to_starred_table_for_no_overlap1(xi, xj, li, lj))
@@ -4051,9 +4054,11 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
                 for j in range(i + 1, len(origins)):
                     xi, xj, yi, yj = origins[i][0], origins[j][0], origins[i][1], origins[j][1]
                     wi, wj, hi, hj = lengths[i][0], lengths[j][0], lengths[i][1], lengths[j][1]
-                    if xi.dom.greatest_value() + wi <= xj.dom.smallest_value or xj.dom.greatest_value() + wj <= xi.dom.smallest_value():
+                    if zero_ignored and 0 in (wi, wj, hi, hj):
                         continue
-                    if yi.dom.greatest_value + hi <= yj.dom.smallest_value or yj.dom.greatest_value() + hj <= yi.dom.smallest_value():
+                    if xi.dom.greatest_value() + wi <= xj.dom.smallest_value() or xj.dom.greatest_value() + wj <= xi.dom.smallest_value():
+                        continue
+                    if yi.dom.greatest_value() + hi <= yj.dom.smallest_value() or yj.dom.greatest_value() + hj <= yi.dom.smallest_value():
                         continue
                     t.append((xi, xj, yi, yj) in to_starred_table_for_no_overlap2(xi, xj, yi, yj, wi, wj, hi, hj))
         return t
