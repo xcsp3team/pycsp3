@@ -3943,7 +3943,7 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
 
     :param tasks: the tasks given as pairs composed of an origin and a length
     :param origins: the origins of the tasks
-    :param lengths: the lengths of the tasks
+    :param lengths: the lengths of the tasks, which cannot be negative
     :param zero_ignored: if True, the tasks with length 0 must be discarded
     :return: a constraint NoOverlap
     :example:
@@ -4007,6 +4007,11 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     if len(origins) <= 1:  # whatever the form is (#334), and before introducing auxiliary variables
         warning("A constraint NoOverlap discarded because defined with " + str(len(origins)) + " task", "nooverlap_" + str(len(origins)) + "_task")
         return ConstraintDummyConstant(1)
+    for v in flatten(lengths, call_cp_array=False):  # expressions are not checked, as the bounds of their values are only approximated
+        if isinstance(v, int) and v < 0:
+            error("The lengths of NoOverlap() cannot be negative, which is the case of " + str(v))
+        if isinstance(v, VariableInteger) and v.dom.smallest_value() < 0:
+            error("The lengths of NoOverlap() cannot be negative, which is possible for " + str(v) + " whose domain is " + str(v.dom))
     origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
     if any(isinstance(t, tuple) for t in origins + lengths):  # if boxes
         for origin, length in zip(origins, lengths):

@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-NEGATIVE = "#340 (question): negative lengths are accepted silently"
 TASKS_ZIP = "#341: tasks given by a zip stop with a TypeError (object of type 'zip' has no len()), whereas origins and lengths can be zips"
 
 # Bugs of the solvers (sections of the description of the PR of these tests, to be reported after review)
@@ -809,18 +808,32 @@ def test_nooverlap_with_less_than_two_tasks(run, arguments, n):
 
 # --------------------------------------------------------------------------------------------------- invalid cases
 
-INVALID_CASES = [
-    ("origins=x, lengths=[1.5, 2, 1]", None),
-    ("origins=x, lengths=['a', 2, 1]", None),
-    ("origins=x, lengths=[-1, 2, 1]", "#340"),
-]
-MARKS = {"#340": NEGATIVE}
-
-
-@pytest.mark.parametrize("arguments", [pytest.param(a, marks=bug(MARKS[p]) if p else ()) for a, p in INVALID_CASES])
+@pytest.mark.parametrize("arguments", ["origins=x, lengths=[1.5, 2, 1]", "origins=x, lengths=['a', 2, 1]"])
 def test_invalid_nooverlap(run, arguments):
-    code = XY3 + "m = VarArray(size=[2, 2], dom=range(3))\n"
-    assert_fails(run(code + f"satisfy(NoOverlap({arguments}))"))
+    assert_fails(run(XY3 + f"satisfy(NoOverlap({arguments}))"))
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ("origins=x, lengths=[-1, 2, 1]", "which is the case of -1"),
+    ("origins=x, lengths=-2", "which is the case of -2"),
+    ("tasks=[(x[0], 1), (x[1], -1)]", "which is the case of -1"),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, -3), (1, 1)]", "which is the case of -3"),
+    ("origins=[x, y], lengths=[[1, 2, 1], [1, -1, 1]]", "which is the case of -1"),  # given by dimension
+    ("origins=x, lengths=l", "which is possible for l[0] whose domain is -1..2"),
+    ("origins=x, lengths=[1, l[1], 2]", "which is possible for l[1] whose domain is -1..2"),
+    ("origins=[(x[i], y[i]) for i in range(2)], lengths=[(1, l[0]), (2, 1)]", "which is possible for l[0] whose domain is -1..2"),
+])
+def test_nooverlap_with_negative_lengths(run, arguments, message):
+    # an explicit error: a length is a duration or a size (#340)
+    r = run(XY3 + "l = VarArray(size=3, dom=range(-1, 3))\n" + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert "The lengths of NoOverlap() cannot be negative, " + message in r.stdout, r.report()
+
+
+def test_nooverlap_with_lengths_given_by_differences(run):
+    # the bounds of y[i] - x[i] are negative, but not its possible values: the expressions are not refused
+    r = run(XY3 + "satisfy(NoOverlap(origins=x, lengths=[y[i] - x[i] for i in range(3)]), [x[i] <= y[i] for i in range(3)])")
+    assert r.ok and r.xml.find("constraints/noOverlap") is not None, r.report()
 
 
 @pytest.mark.parametrize("arguments, n_origins, n_lengths", [
