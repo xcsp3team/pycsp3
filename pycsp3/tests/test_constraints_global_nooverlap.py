@@ -19,8 +19,9 @@ from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 # Bugs of the solvers (sections of the description of the PR of these tests, to be reported after review)
 ACE_DUPLICATES = ("PR #326, ACE1: ACE gives solutions several times (the auxiliary 0/1 variable posted for each pair of tasks, option noOverlapAux, "
                   "is not determined by the origins)")
-ACE_ZERO = "PR #326, ACE2: ACE does not discard the tasks whose length is the integer 0 (zeroIgnored is true by default)"
+ACE_ZERO = "PR #326, ACE2: ACE does not discard the tasks whose length is the integer 0 (fixed in ACE 1a0939c, not embedded yet)"
 ACE_REPEATED = "PR #326, ACE3: ACE: ERROR without message (control in Disjonctive) when a variable is shared by two tasks or boxes"
+ACE_ZERO_VARIABLE = "PR #326, ACE4: ACE: ERROR without message (control in Disjonctive) with zeroIgnored=false and variable lengths that can be 0"
 CHOCO_ZERO_IGNORED_FALSE = "PR #326, CHOCO1: CHOCO ignores zeroIgnored=false in one dimension (the tasks of length 0 are discarded)"
 COSOCO_DUPLICATES = "PR #326, cosoco1: cosoco gives solutions several times (auxiliary variables __av; the fix of cosoco#73 is not complete)"
 COSOCO_ZERO = "PR #326, cosoco2: cosoco does not discard the tasks whose length is the integer 0 (zeroIgnored is true by default)"
@@ -152,6 +153,7 @@ SOLVER_BUGS = {
     "test_nooverlap_with_variable_and_fixed_lengths[COSOCO-one variable]": COSOCO_OLD,
     "test_nooverlap_with_variable_and_fixed_lengths[COSOCO-two variables]": COSOCO_OLD,
     "test_nooverlap_with_variable_lengths[COSOCO]": COSOCO_OLD,
+    "test_nooverlap_with_variable_lengths_and_zero_ignored_false[ACE]": ACE_ZERO_VARIABLE,
     "test_nooverlap_with_variable_lengths_and_zero_ignored_false[CHOCO]": CHOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_with_various_domains[ACE-holes]": ACE_DUPLICATES,
     "test_nooverlap_with_various_domains[ACE-negative values]": ACE_DUPLICATES,
@@ -194,7 +196,6 @@ SOLVER_SKIPS = {
     "test_nooverlap_3d_with_variable_lengths[CHOCO]": CHOCO_3D,
     "test_nooverlap_example_zero_ignored[ACE]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_example_zero_ignored[COSOCO]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_with_variable_lengths_and_zero_ignored_false[ACE]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_with_variable_lengths_and_zero_ignored_false[COSOCO]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_with_zero_lengths[ACE-lengths0-False]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_with_zero_lengths[ACE-lengths1-False]": ACE_ZERO_IGNORED_FALSE,
