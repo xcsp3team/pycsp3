@@ -3984,14 +3984,11 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
             error("NoOverlap() requires either the tasks (first parameter), or the named parameters origins and lengths, but not both")
         if not isinstance(tasks, Iterable):
             error("The tasks of NoOverlap() must be given by a list of pairs (origin, length), which is not the case of " + str(tasks))
-        tasks = list(tasks) if isinstance(tasks, (tuple, set, frozenset, types.GeneratorType)) else tasks
+        tasks = list(tasks)  # any iterable is accepted, as a zip (#341)
         for task in tasks:
             if not isinstance(task, (tuple, list)) or not (len(task) == 2 or (len(task) == 3 and task[2] is None)):  # None for a Task without height
                 error("A task of NoOverlap() must be a pair (origin, length), without height, which is not the case of " + str(task))
-        if len(tasks) <= 1:
-            warning("A constraint NoOverlap discarded because defined with " + str(len(tasks)) + " task", "nooverlap_" + str(len(tasks)) + "_task")
-            return ConstraintDummyConstant(1)  # return None
-        origins, lengths = zip(*(task[:2] for task in tasks))  # the list given by the user is not modified
+        origins, lengths = [task[0] for task in tasks], [task[1] for task in tasks]
     else:
         if not isinstance(origins, Iterable):
             error("Without tasks, NoOverlap() requires origins to be a list, which is not the case of " + str(origins))

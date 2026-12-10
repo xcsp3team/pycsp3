@@ -15,9 +15,6 @@ import pytest
 
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
-# Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-TASKS_ZIP = "#341: tasks given by a zip stop with a TypeError (object of type 'zip' has no len()), whereas origins and lengths can be zips"
-
 # Bugs of the solvers (sections of the description of the PR of these tests, to be reported after review)
 ACE_DUPLICATES = ("PR #326, ACE1: ACE gives solutions several times (the auxiliary 0/1 variable posted for each pair of tasks, option noOverlapAux, "
                   "is not determined by the origins)")
@@ -130,6 +127,7 @@ SOLVER_BUGS = {
     "test_nooverlap_forms[ACE-tasks generator]": ACE_DUPLICATES,
     "test_nooverlap_forms[ACE-tasks positional]": ACE_DUPLICATES,
     "test_nooverlap_forms[ACE-tasks with None]": ACE_DUPLICATES,
+    "test_nooverlap_forms[ACE-tasks zip]": ACE_DUPLICATES,
     "test_nooverlap_forms[ACE-tasks]": ACE_DUPLICATES,
     "test_nooverlap_forms[ACE-tuple of lengths]": ACE_DUPLICATES,
     "test_nooverlap_forms[ACE-tuple of origins]": ACE_DUPLICATES,
@@ -141,6 +139,7 @@ SOLVER_BUGS = {
     "test_nooverlap_forms[COSOCO-tasks generator]": COSOCO_OLD,
     "test_nooverlap_forms[COSOCO-tasks positional]": COSOCO_OLD,
     "test_nooverlap_forms[COSOCO-tasks with None]": COSOCO_OLD,
+    "test_nooverlap_forms[COSOCO-tasks zip]": COSOCO_OLD,
     "test_nooverlap_forms[COSOCO-tasks]": COSOCO_OLD,
     "test_nooverlap_forms[COSOCO-tuple of lengths]": COSOCO_OLD,
     "test_nooverlap_forms[COSOCO-tuple of origins]": COSOCO_OLD,
@@ -276,13 +275,25 @@ def test_nooverlap(run, solver, n, lengths):
     "[(x[0], 1), (x[1], 2), (x[2], 2)]",
     "tasks=((x[i], [1, 2, 2][i]) for i in range(3))",
     "tasks=[(x[0], 1, None), (x[1], 2, None), (x[2], 2, None)]",
-    pytest.param("tasks=zip(x, [1, 2, 2])", marks=bug(TASKS_ZIP)),
+    "tasks=zip(x, [1, 2, 2])",  # any iterable (#341)
     "[Task(origin=x[i], length=[1, 2, 2][i]) for i in range(3)]",
 ], ids=["lists", "tuple of lengths", "tuple of origins", "generator", "range", "parameters swapped", "tasks", "tasks positional",
         "tasks generator", "tasks with None", "tasks zip", "Task objects"])
 def test_nooverlap_forms(run, solver, arguments):
     lengths = [1, 2, 3] if "range(1, 4)" in arguments else [1, 2, 2]
     check(run, solver, X3 + f"satisfy(NoOverlap({arguments}))", D3, lambda *t: no_overlap1(t, lengths))
+
+
+@pytest.mark.parametrize("tasks, origins, lengths", [
+    ("zip(x, y)", "x[]", "y[]"),
+    ("zip(zip(x, y), [(1, 2), (2, 1), (1, 1)])", "(x[0],y[0])(x[1],y[1])(x[2],y[2])", "(1,2)(2,1)(1,1)"),
+    ("map(lambda i: (x[i], i + 1), range(3))", "x[]", "1 2 3"),
+    ("{i: (x[i], i + 1) for i in range(3)}.values()", "x[]", "1 2 3"),
+])
+def test_xcsp3_nooverlap_with_tasks_given_by_an_iterable(run, tasks, origins, lengths):
+    r = run(XY3 + f"satisfy(NoOverlap(tasks={tasks}))")
+    assert r.ok, r.report()
+    assert [_text(r.xml.find("constraints/noOverlap/" + tag)) for tag in ("origins", "lengths")] == [origins, lengths], r.report()
 
 
 def test_nooverlap_with_a_single_length(run, solver):
@@ -783,6 +794,8 @@ def test_xcsp3_nooverlap_integer_origins(run, arguments, origins):
     ("tasks=[(x[0], 1)]", 1),
     ("tasks=[]", 0),
     ("tasks=[((x[0], y[0]), (1, 2))]", 1),
+    ("tasks=zip(x[:1], [2])", 1),
+    ("tasks=zip([], [])", 0),
     ("origins=x[:1], lengths=[1]", 1),
     ("origins=x[:1], lengths=[2]", 1),
     ("origins=x[:1], lengths=2", 1),
