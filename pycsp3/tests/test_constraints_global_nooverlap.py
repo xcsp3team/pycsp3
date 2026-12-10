@@ -8,7 +8,8 @@ Each constraint is solved with ACE, CHOCO and COSOCO, all the solutions being co
 According to XCSP3 (Semantics 23 and 24 of XCSP3-core, given for zeroIgnored=false):
  - noOverlap(X, L) holds iff, for each pair of tasks i < j, x_i + l_i <= x_j or x_j + l_j <= x_i;
  - noOverlap(X, L) with boxes holds iff, for each pair of boxes i < j, there is a dimension k such that x_i,k + l_i,k <= x_j,k or x_j,k + l_j,k <= x_i,k;
- - with zeroIgnored="true" (the default), the tasks of length 0 (the boxes with a length 0 in a dimension) are discarded.
+ - with zeroIgnored="true" (the default), the tasks of length 0 are discarded.
+With boxes, PyCSP3 forces zero_ignored to False: no box is discarded, and zeroIgnored="false" is written when a length can be 0.
 """
 
 import pytest
@@ -28,7 +29,6 @@ COSOCO_3D = "PR #326, cosoco4: cosoco: missing solutions, or solutions several t
 COSOCO_MIXED = "PR #326, cosoco5: cosoco: wrong solutions or segmentation fault when the lengths mix integers and variables (two or three dimensions)"
 PARSER_MIXED = ("PR #326, XCSP3-Java-Tools1: ClassCastException in CtrLoaderInteger.noOverlap (ACE and CHOCO) when the lengths mix integers and "
                 "variables otherwise than variables in the first dimension and integers in the second one")
-ZERO_2D = "PR #326, question Q1: none of the three solvers discards the boxes with a length 0 (zeroIgnored is true by default) in two dimensions"
 COSOCO_OLD = ("xcsp3team/cosoco#73: cosoco 2.6.1 gives solutions several times, or misses solutions with variable lengths (fixed after 2.6.1, "
               "not released)")
 
@@ -36,6 +36,7 @@ COSOCO_OLD = ("xcsp3team/cosoco#73: cosoco 2.6.1 gives solutions several times, 
 ACE_ZERO_IGNORED_FALSE = "ACE: zeroIgnored=false is not implemented (unimplemented case for noOverlap)"
 ACE_3D = "ACE: noOverlap in three dimensions with fixed lengths is not implemented"
 CHOCO_3D = "CHOCO: noOverlap in three dimensions is not implemented (unimplementedCase of XCallbacks2)"
+CHOCO_ZERO_IGNORED_FALSE_VARIABLE = "CHOCO: zeroIgnored=false with variable lengths in two dimensions is not supported (UNSUPPORTED)"
 COSOCO_ZERO_IGNORED_FALSE = "COSOCO: zeroIgnored=false is not supported (Nooverlap with zeroIgnored not yet supported)"
 SYMBOLIC = "noOverlap on symbolic variables is not part of XCSP3"
 
@@ -79,6 +80,8 @@ SOLVER_BUGS = {
     "test_nooverlap_2d_with_integers_and_expressions[COSOCO-shared variable]": COSOCO_SHARED,
     "test_nooverlap_2d_with_positive_variable_lengths[ACE]": ACE_DUPLICATES,
     "test_nooverlap_2d_with_positive_variable_lengths[COSOCO]": COSOCO_DUPLICATES,
+    "test_nooverlap_2d_with_zero_ignored_false[ACE]": ACE_DUPLICATES,
+    "test_nooverlap_2d_with_zero_ignored_false[COSOCO]": COSOCO_DUPLICATES,
     "test_nooverlap_2d_two_boxes_given_by_dimension[ACE-lists]": ACE_DUPLICATES,
     "test_nooverlap_2d_two_boxes_given_by_dimension[ACE-pair]": ACE_DUPLICATES,
     "test_nooverlap_2d_two_boxes_given_by_dimension[ACE-tuples]": ACE_DUPLICATES,
@@ -94,20 +97,8 @@ SOLVER_BUGS = {
     "test_nooverlap_2d_with_variable_heights[ACE]": PARSER_MIXED,
     "test_nooverlap_2d_with_variable_heights[CHOCO]": PARSER_MIXED,
     "test_nooverlap_2d_with_variable_heights[COSOCO]": COSOCO_MIXED,
-    "test_nooverlap_2d_with_variable_lengths[ACE]": ZERO_2D,
-    "test_nooverlap_2d_with_variable_lengths[CHOCO]": ZERO_2D,
-    "test_nooverlap_2d_with_variable_lengths[COSOCO]": ZERO_2D,
     "test_nooverlap_2d_with_variable_widths_and_heights[ACE]": ACE_DUPLICATES,
     "test_nooverlap_2d_with_variable_widths_and_heights[COSOCO]": COSOCO_DUPLICATES,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[CHOCO-lengths0-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[CHOCO-lengths1-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[CHOCO-lengths2-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-True]": ZERO_2D,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-True]": ZERO_2D,
     "test_nooverlap_3d[COSOCO]": COSOCO_3D,
     "test_nooverlap_3d_with_an_integer_origin[COSOCO]": COSOCO_3D,
     "test_nooverlap_3d_with_two_boxes[COSOCO]": COSOCO_3D,
@@ -179,14 +170,21 @@ SOLVER_BUGS = {
     "test_nooverlaps_sharing_variables[COSOCO]": COSOCO_DUPLICATES,
 }
 SOLVER_SKIPS = {
-    "test_nooverlap_2d_with_zero_ignored_false[ACE]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_ignored_false[COSOCO]": COSOCO_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_variable_lengths[ACE]": ACE_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_variable_lengths[CHOCO]": CHOCO_ZERO_IGNORED_FALSE_VARIABLE,
+    "test_nooverlap_2d_with_variable_lengths[COSOCO]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-False]": ACE_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-True]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-False]": ACE_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-True]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-False]": ACE_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-True]": ACE_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-False]": COSOCO_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-True]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-False]": COSOCO_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-True]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-False]": COSOCO_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-True]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_3d[ACE]": ACE_3D,
     "test_nooverlap_3d[CHOCO]": CHOCO_3D,
     "test_nooverlap_3d_with_an_integer_origin[ACE]": ACE_3D,
@@ -222,11 +220,10 @@ def no_overlap1(x, lengths, zero_ignored=True):
                for i in range(n) for j in range(i + 1, n))
 
 
-def no_overlap(origins, lengths, zero_ignored=True):
-    """Returns True if the boxes of origins and lengths (tuples of the same size) do not overlap."""
+def no_overlap(origins, lengths):
+    """Returns True if the boxes of origins and lengths (tuples of the same size) do not overlap (no box is discarded, even with a length 0)."""
     n = len(origins)
-    return all(zero_ignored and (0 in lengths[i] or 0 in lengths[j])
-               or any(origins[i][k] + lengths[i][k] <= origins[j][k] or origins[j][k] + lengths[j][k] <= origins[i][k] for k in range(len(origins[i])))
+    return all(any(origins[i][k] + lengths[i][k] <= origins[j][k] or origins[j][k] + lengths[j][k] <= origins[i][k] for k in range(len(origins[i])))
                for i in range(n) for j in range(i + 1, n))
 
 
@@ -485,14 +482,34 @@ def test_nooverlap_a_single_box_given_by_dimension(run):
 
 def test_nooverlap_2d_with_zero_ignored_false(run, solver):
     code = XY3 + "satisfy(NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, 1), (1, 1)], zero_ignored=False))"
-    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), L2, False))
+    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), L2))
 
 
 @pytest.mark.parametrize("zero_ignored", [True, False])
 @pytest.mark.parametrize("lengths", [[(0, 2), (2, 1), (1, 1)], [(2, 0), (0, 2), (1, 1)], [(0, 0), (2, 2), (1, 1)]])
 def test_nooverlap_2d_with_zero_lengths(run, solver, lengths, zero_ignored):
     code = XY3 + f"satisfy(NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths={lengths}, zero_ignored={zero_ignored}))"
-    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), lengths, zero_ignored))
+    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), lengths))
+
+
+@pytest.mark.parametrize("zero_ignored", [True, False])
+@pytest.mark.parametrize("lengths, attribute", [
+    ("[(1, 2), (2, 1)]", None),
+    ("[(0, 2), (2, 1)]", "false"),
+    ("[(1, 2), (2, 0)]", "false"),
+    ("[(v[0], 2), (v[1], 1)]", None),
+    ("[(w[0], 2), (w[1], 1)]", "false"),
+    ("[(1, w[0]), (2, 1)]", "false"),
+    ("[(1, 2, 1), (2, 1, 1)]", None),
+    ("[(1, 2, 0), (2, 1, 1)]", "false"),
+])
+def test_xcsp3_nooverlap_zero_ignored_with_boxes(run, lengths, attribute, zero_ignored):
+    # with boxes, zero_ignored is forced to False: the attribute is only written when a length can be 0 (otherwise, it has no effect)
+    origins = "[(x[i], y[i], z[i]) for i in range(2)]" if lengths.count(",") == 5 else "[(x[i], y[i]) for i in range(2)]"
+    code = XY2 + arrays(("z", 2, "range(3)"), ("v", 2, "{1, 2}"), ("w", 2, "range(3)"))
+    r = run(code + f"satisfy(NoOverlap(origins={origins}, lengths={lengths}, zero_ignored={zero_ignored}))")
+    assert r.ok, r.report()
+    assert r.xml.find("constraints/noOverlap").get("zeroIgnored") == attribute, r.report()
 
 
 def test_nooverlap_2d_with_variable_lengths(run, solver):
@@ -717,7 +734,7 @@ def test_nooverlap_mini_with_zero_lengths(run, solver, lengths, zero_ignored):
 def test_nooverlap_mini_2d(run, solver, lengths, zero_ignored):
     # starred tables on four variables (#335)
     code = XY3 + f"satisfy(NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths={lengths}, zero_ignored={zero_ignored}))"
-    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), lengths, zero_ignored), args=["-mini"])
+    check(run, solver, code, DXY3, lambda *t: no_overlap(boxes(t, 3), lengths), args=["-mini"])
 
 
 @pytest.mark.parametrize("arguments, message", [
@@ -748,10 +765,10 @@ def _text(e):
     ("NoOverlap(origins=x, lengths=[0, 1, 1])", "x[]", "0 1 1"),
     ("NoOverlap(origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, 1), (1, 1)])", "(x[0],y[0])(x[1],y[1])(x[2],y[2])", "(1,2)(2,1)(1,1)"),
     ("NoOverlap(origins=[x, y], lengths=[[1, 2, 1], [2, 1, 1]])", "(x[0],y[0])(x[1],y[1])(x[2],y[2])", "(1,2)(2,1)(1,1)"),
-    ("NoOverlap(origins=[(x[i], y[i]) for i in range(2)], lengths=[(l[0], 2), (l[1], 1)])", "(x[0],y[0])(x[1],y[1])", "(l[0],2)(l[1],1)"),
+    ("NoOverlap(origins=[(x[i], y[i]) for i in range(2)], lengths=[(p[0], 2), (p[1], 1)])", "(x[0],y[0])(x[1],y[1])", "(p[0],2)(p[1],1)"),
 ])
 def test_xcsp3_nooverlap(run, constraint, origins, lengths):
-    r = run(XY3 + arrays(("l", 3, "range(3)")) + f"satisfy({constraint})")
+    r = run(XY3 + arrays(("l", 3, "range(3)"), ("p", 3, "range(1, 3)")) + f"satisfy({constraint})")
     assert r.ok, r.report()
     c = r.xml.find("constraints/noOverlap")
     assert c is not None, r.report()
