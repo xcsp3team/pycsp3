@@ -28,6 +28,8 @@ COSOCO_ROWS = "xcsp3team/cosoco#82: cosoco fails on a matrix given by explicit r
 ACE_NOOVERLAP_2D = "(to be reported) ACE gives solutions several times for noOverlap in two dimensions, and fails with a variable length"
 COSOCO_NOOVERLAP_2D = ("(to be reported) cosoco gives solutions several times for noOverlap in two dimensions, and fails with a variable length "
                        "(Solution Error: Disjunctive2DVar is not valid)")
+NOOVERLAP_2D_ZERO = ("noOverlap in two dimensions with variable lengths that can be 0 (zeroIgnored=false) is not supported by the solvers "
+                     "(ACE: unimplemented case, CHOCO: UNSUPPORTED, cosoco: not yet supported)")
 COSOCO_CLAUSE = "cosoco does not handle clause (Clause constraint not yet supported, s UNSUPPORTED)"
 COSOCO_IN_SET = ("xcsp3team/cosoco#113: cosoco crashes (segmentation fault) on a disjunction (or an implication) containing in(v,set(...)) with "
                  "variables in the set (CosocoCallbacks::createArrays() takes each element of the set as a constant)")
@@ -855,7 +857,7 @@ def x_i(t):  # x[i], i being restricted to the list (the constraint being posted
     ("Clause([x[i], y[0]], phases=[True, False])", lambda *t: x_i(t) == 1 or t[4] == 0),
     ("NoOverlap(origins=[(x[i], y[0]), (y[1], y[2])], lengths=[(1, 1), (1, 1)])", lambda *t: (x_i(t), t[4]) != (t[5], t[6])),
     ("NoOverlap(origins=[(y[0], y[1]), (y[2], y[1])], lengths=[(x[i], 1), (1, 1)])",
-     lambda *t: x_i(t) == 0 or t[4] + x_i(t) <= t[6] or t[6] + 1 <= t[4]),
+     lambda *t: t[4] + x_i(t) <= t[6] or t[6] + 1 <= t[4]),  # with boxes, zero_ignored is False
 ])
 @pytest.mark.parametrize("args", [(), ("-force_element_index",)], ids=["warning", "option"])
 def test_element_with_an_index_outside_the_list_in_an_argument_written_as_a_string(run, solver, request, constraint, predicate, args):
@@ -864,6 +866,8 @@ def test_element_with_an_index_outside_the_list_in_an_argument_written_as_a_stri
         pytest.skip(COSOCO_CLAUSE)
     if "matrix=True" in constraint:
         bug_for(request, "COSOCO", COSOCO_ROWS)
+    if "lengths=[(x[i], 1)" in constraint:
+        pytest.skip(NOOVERLAP_2D_ZERO)
     if constraint.startswith("NoOverlap"):
         bug_for(request, "ACE", ACE_NOOVERLAP_2D)
         bug_for(request, "COSOCO", COSOCO_NOOVERLAP_2D)
@@ -887,13 +891,16 @@ DT = [range(3)] * 7
     ("NoOverlap(origins=[y[0], y[1]], lengths=[T, 1])", lambda v, t: v == 0 or t[4] + v <= t[5] or t[5] + 1 <= t[4]),
     ("NoOverlap(tasks=[(T, 1), (y[0], 1)])", lambda v, t: v != t[4]),
     ("NoOverlap(origins=[(T, y[0]), (y[1], y[2])], lengths=[(1, 1), (1, 1)])", lambda v, t: (v, t[4]) != (t[5], t[6])),
-    ("NoOverlap(origins=[(y[0], y[1]), (y[2], y[1])], lengths=[(T, 1), (1, 1)])", lambda v, t: v == 0 or t[4] + v <= t[6] or t[6] + 1 <= t[4]),
+    ("NoOverlap(origins=[(y[0], y[1]), (y[2], y[1])], lengths=[(T, 1), (1, 1)])",
+     lambda v, t: t[4] + v <= t[6] or t[6] + 1 <= t[4]),  # with boxes, zero_ignored is False
     ("Cumulative(origins=[T, y[0]], lengths=[1, 1], heights=[1, 1]) <= 1", lambda v, t: v != t[4]),
     ("Cumulative(origins=[y[0], y[1]], lengths=[T, 1], heights=[1, 1]) <= 1", lambda v, t: v == 0 or t[4] + v <= t[5] or t[5] + 1 <= t[4]),
     ("Cumulative(origins=[y[0], y[1]], lengths=[1, 1], heights=[T, 1]) <= 1", lambda v, t: v == 0 or v <= 1 and t[4] != t[5]),
 ], ids=["noOverlap-origin", "noOverlap-length", "noOverlap-tasks", "noOverlap-2D-origin", "noOverlap-2D-length", "cumulative-origin",
         "cumulative-length", "cumulative-height"])
 def test_element_and_other_components_as_terms_of_no_overlap_and_cumulative(run, solver, request, term, value, constraint, predicate):
+    if "lengths=[(T, 1)" in constraint:
+        pytest.skip(NOOVERLAP_2D_ZERO)
     if constraint.startswith("NoOverlap(origins=[("):  # two dimensions
         bug_for(request, "ACE", ACE_NOOVERLAP_2D)
         bug_for(request, "COSOCO", COSOCO_NOOVERLAP_2D)
