@@ -3913,6 +3913,21 @@ def _avoid_mixed_list(t):  # TODO for simple lists here, and for tuples?
                 t[i] = auxiliary().replace_int(v)
 
 
+def _given_by_dimension(origins, lengths):
+    """
+    Returns True if the origins and lengths of boxes are given by dimension, as in origins=(x, y), lengths=(w, h), instead of being given box by box.
+    This does not depend on the number of boxes (#329): two tuples are always two boxes, and otherwise, two dimensions do not share any array
+    of variables, contrary to two boxes, as [x[0], y[0]] and [x[1], y[1]], or two rows of a matrix
+    """
+    if any(not isinstance(t, (list, tuple)) or len(t) != 2 or any(not isinstance(v, (list, tuple)) for v in t) for t in (origins, lengths)):
+        return False
+    if all(isinstance(t, tuple) for t in origins) or len({len(t) for t in (*origins, *lengths)}) != 1:
+        return False
+    arrays0, arrays1 = [{x.prefix for v in t for x in (v.scope() if isinstance(v, Node) else [v]) if isinstance(x, Variable) and x.indexes is not None}
+                        for t in origins]
+    return len(arrays0 | arrays1) > 0 and arrays0.isdisjoint(arrays1)
+
+
 @_constants_as_integers
 def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     """
@@ -3920,6 +3935,8 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     The tasks, each one given by an origin and a length, cannot overlap (in time for 1D tasks, in the plane for 2D rectangles).
 
     Either the tasks are specified as pairs, or the tasks are given by the named parameters origins and lengths.
+    In 2D, the origins and lengths are given box by box, as tuples (or as the rows of a matrix), or by dimension, as in
+    origins=(x, y), lengths=(w, h) where x and y are two different arrays of variables.
 
     :param tasks: the tasks given as pairs composed of an origin and a length
     :param origins: the origins of the tasks
@@ -3974,11 +3991,11 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
         origins = list(origins)
     if isinstance(lengths, zip):
         lengths = list(lengths)
-    if len(origins) == 2 and isinstance(lengths, (tuple, list)) and len(lengths) == 2 and all(
-            isinstance(t, (list, tuple)) for t in [origins[0], origins[1], lengths[0], lengths[1]]) and len(
-        origins[0]) not in (1, 2) and len(origins[0]) == len(origins[1]) == len(lengths[0]) == len(lengths[1]):
-        origins = [(origins[0][i], origins[1][i]) for i in range(len(origins[0]))]
-        lengths = [(lengths[0][i], lengths[1][i]) for i in range(len(lengths[0]))]
+    if tasks is None and _given_by_dimension(origins, lengths):
+        origins, lengths = list(zip(*origins)), list(zip(*lengths))
+        if len(origins) == 1:
+            warning("A constraint NoOverlap discarded because defined with 1 task", "nooverlap_1_task")
+            return ConstraintDummyConstant(1)
     lengths = [lengths for _ in range(len(origins))] if isinstance(lengths, int) else lengths
     origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
     if len(origins) != len(lengths):
