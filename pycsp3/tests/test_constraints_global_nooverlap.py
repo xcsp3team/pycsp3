@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-META_NEGATION = "#339: ~NoOverlap(...) with the option -use_meta raises a TypeError inside PyCSP3"
 NEGATIVE = "#340 (question): negative lengths are accepted silently"
 TASKS_ZIP = "#341: tasks given by a zip stop with a TypeError (object of type 'zip' has no len()), whereas origins and lengths can be zips"
 
@@ -646,15 +645,34 @@ def test_nooverlap_with_unit_lengths_in_a_logical_expression(run, solver):
     check(run, solver, code, D3 + [range(2)], lambda *t: len(set(t[:3])) == 3 or t[3] == 1)
 
 
-@pytest.mark.parametrize("constraint", [
-    "NoOverlap(origins=x, lengths=[1, 2, 2]) | (z == 1)",
-    pytest.param("~NoOverlap(origins=x, lengths=[1, 2, 2])", marks=bug(META_NEGATION)),
-], ids=["disjunction", "negation"])
-def test_nooverlap_in_logical_expressions_with_use_meta(run, constraint):
+@pytest.mark.parametrize("constraint, tags", [
+    ("{c} | (z == 1)", ["or", "noOverlap", "intension"]),
+    ("~{c}", ["not", "noOverlap"]),  # the negations were not handled (#339)
+    ("Not({c})", ["not", "noOverlap"]),
+    ("~{c} | (z == 1)", ["or", "not", "noOverlap", "intension"]),
+    ("~({c} | (z == 1))", ["not", "or", "noOverlap", "intension"]),
+    ("~~{c}", ["not", "not", "noOverlap"]),
+    ("If(z == 1, Then=~{c})", ["ifThen", "intension", "not", "noOverlap"]),
+])
+def test_nooverlap_in_logical_expressions_with_use_meta(run, constraint, tags):
     # with the option -use_meta, a meta-constraint is built
-    r = run(X3 + f"z = Var(dom=range(3))\nsatisfy({constraint})", args=["-use_meta"])
+    r = run(X3 + f"z = Var(dom=range(3))\nsatisfy({constraint.format(c='NoOverlap(origins=x, lengths=[1, 2, 2])')})", args=["-use_meta"])
     assert r.ok, r.report()
-    assert r.xml.find(".//noOverlap") is not None, r.report()
+    assert [e.tag for e in r.xml.find("constraints").iter() if e.tag not in ("constraints", "origins", "lengths")] == tags, r.report()
+
+
+@pytest.mark.parametrize("constraint, args, tags", [
+    ("~AllDifferent(x)", ["-use_meta"], ["allDifferent"]),
+    ("~Circuit(x)", ["-use_meta"], ["circuit"]),
+    ("~(Sum(x) == 3)", ["-use_meta"], ["sum", "list", "condition"]),
+    ("Not(x[0] == 1)", ["-use_meta"], ["intension"]),
+    ("Not(NoOverlap(origins=x, lengths=[1, 2, 2]), meta=True)", [], ["noOverlap", "origins", "lengths"]),
+])
+def test_meta_constraint_not(run, constraint, args, tags):
+    # not specific to NoOverlap (#339): a meta-constraint not, with the option -use_meta or with meta=True
+    r = run(X3 + f"satisfy({constraint})", args=args)
+    assert r.ok, r.report()
+    assert [e.tag for e in r.xml.find("constraints").iter()] == ["constraints", "not"] + tags, r.report()
 
 
 @pytest.mark.parametrize("constraint", ["NoOverlap(origins=x, lengths=[1, 2, 2]) in {0, 1}", "NoOverlap(origins=x, lengths=[1, 2, 2]) <= 1"])

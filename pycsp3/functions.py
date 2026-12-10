@@ -618,10 +618,10 @@ def Not(arg, meta=False):
         # a solution: [0, 0, 0, 0]
     """
     if options.use_meta or meta:
-        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(arg)))
+        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(flatten(arg))))
     res = manage_global_indirection(arg)
     if res is None:
-        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(arg)))
+        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(flatten(arg))))
     return ~res[0] if len(res) == 1 else ~conjunction(*res)
 
 
