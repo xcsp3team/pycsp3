@@ -3974,6 +3974,8 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
            NoOverlap(origins=s, lengths=[2, 0, 3], zero_ignored=False)
         )
     """
+    if not isinstance(zero_ignored, bool):
+        error("The parameter zero_ignored of NoOverlap() must be a Boolean, which is not the case of " + repr(zero_ignored))
     if tasks is not None:
         assert origins is None and lengths is None
         tasks = list(tasks) if isinstance(tasks, (tuple, set, frozenset, types.GeneratorType)) else tasks

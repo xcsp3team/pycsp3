@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-ZERO_IGNORED = "#332: the value of zero_ignored is not checked (written as zeroIgnored=\"none\", or discarded)"
 INVALID = "#333: invalid arguments stop with an assert without message or a Python error raised inside PyCSP3"
 LESS_THAN_TWO = "#334: a constraint NoOverlap with less than two tasks given by origins and lengths, or a single box, is not discarded consistently"
 MINI_2D = "#335: with -mini, NoOverlap in two dimensions fails (TypeError: dom.smallest_value without parentheses)"
@@ -797,12 +796,9 @@ INVALID_CASES = [
     ("[Task(origin=x[i], length=2, height=1) for i in range(3)]", "#333"),
     ("origins=x, lengths=[1.5, 2, 1]", None),
     ("origins=x, lengths=['a', 2, 1]", None),
-    ("origins=x, lengths=[1, 2, 1], zero_ignored=None", "#332"),
-    ("origins=x, lengths=[1, 2, 1], zero_ignored='no'", "#332"),
-    ("origins=x, lengths=[1, 2, 1], zero_ignored=0", "#332"),
     ("origins=x, lengths=[-1, 2, 1]", "#340"),
 ]
-MARKS = {"#332": ZERO_IGNORED, "#333": INVALID, "#340": NEGATIVE}
+MARKS = {"#333": INVALID, "#340": NEGATIVE}
 
 
 @pytest.mark.parametrize("arguments", [pytest.param(a, marks=bug(MARKS[p]) if p else ()) for a, p in INVALID_CASES])
@@ -870,6 +866,22 @@ def test_nooverlap_with_booleans(run, arguments, name, value):
     r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
     assert_fails(r)
     assert f"NoOverlap() does not accept Booleans as {name}, which is the case of {value}" in r.stdout, r.report()
+
+
+@pytest.mark.parametrize("arguments, value", [
+    ("origins=x, lengths=[1, 2, 1], zero_ignored=None", "None"),
+    ("origins=x, lengths=[1, 2, 1], zero_ignored=0", "0"),
+    ("origins=x, lengths=[1, 2, 1], zero_ignored=1", "1"),
+    ("origins=x, lengths=[1, 2, 1], zero_ignored='no'", "'no'"),
+    ("origins=x, lengths=1, zero_ignored=None", "None"),  # checked even if the constraint is replaced by allDifferent
+    ("tasks=[(x[0], 1), (x[1], 2)], zero_ignored=[False]", "[False]"),
+    ("origins=[(x[i], y[i]) for i in range(3)], lengths=[(1, 2), (2, 1), (1, 1)], zero_ignored='false'", "'false'"),
+])
+def test_nooverlap_with_zero_ignored_not_boolean(run, arguments, value):
+    # an explicit error, instead of an attribute zeroIgnored that is not valid, or that is discarded (#332)
+    r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert f"The parameter zero_ignored of NoOverlap() must be a Boolean, which is not the case of {value}" in r.stdout, r.report()
 
 
 def test_nooverlap_on_symbolic_variables(run, solver):
