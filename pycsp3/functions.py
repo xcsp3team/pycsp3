@@ -3924,6 +3924,8 @@ def _given_by_dimension(origins, lengths):
         return False
     if all(isinstance(t, tuple) for t in origins) or len({len(t) for t in (*origins, *lengths)}) != 1:
         return False
+    if all(len(t) == 0 for t in (*origins, *lengths)):  # no box at all (#334)
+        return True
     arrays0, arrays1 = [{x.prefix for v in t for x in (v.scope() if isinstance(v, Node) else [v]) if isinstance(x, Variable) and x.indexes is not None}
                         for t in origins]
     return len(arrays0 | arrays1) > 0 and arrays0.isdisjoint(arrays1)
@@ -3995,20 +3997,17 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
             error("Without tasks, NoOverlap() requires origins to be a list, which is not the case of " + str(origins))
         if not isinstance(lengths, (Iterable, int)):
             error("Without tasks, NoOverlap() requires lengths to be a list or an integer, which is not the case of " + str(lengths))
-    if isinstance(origins, zip):
-        origins = list(origins)
-    if isinstance(lengths, zip):
-        lengths = list(lengths)
+    origins = list(origins)
+    lengths = [lengths for _ in origins] if isinstance(lengths, int) else list(lengths)
     if tasks is None and _given_by_dimension(origins, lengths):
         origins, lengths = list(zip(*origins)), list(zip(*lengths))
-        if len(origins) == 1:
-            warning("A constraint NoOverlap discarded because defined with 1 task", "nooverlap_1_task")
-            return ConstraintDummyConstant(1)
-    lengths = [lengths for _ in range(len(origins))] if isinstance(lengths, int) else lengths
-    origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
     if len(origins) != len(lengths):
         error("NoOverlap() requires as many lengths as origins, which is not the case with " + str(len(origins)) + " origins and "
               + str(len(lengths)) + " lengths")
+    if len(origins) <= 1:  # whatever the form is (#334), and before introducing auxiliary variables
+        warning("A constraint NoOverlap discarded because defined with " + str(len(origins)) + " task", "nooverlap_" + str(len(origins)) + "_task")
+        return ConstraintDummyConstant(1)
+    origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
     if any(isinstance(t, tuple) for t in origins + lengths):  # if boxes
         for origin, length in zip(origins, lengths):
             if not isinstance(origin, tuple) or not isinstance(length, tuple) or len(origin) != len(length):

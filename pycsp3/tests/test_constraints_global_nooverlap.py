@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-LESS_THAN_TWO = "#334: a constraint NoOverlap with less than two tasks given by origins and lengths, or a single box, is not discarded consistently"
 MINI_2D = "#335: with -mini, NoOverlap in two dimensions fails (TypeError: dom.smallest_value without parentheses)"
 MINI_VARIABLE_LENGTHS = "#336: with -mini, a NoOverlap with variable lengths is discarded silently (warning: a node is evaluated as a Boolean)"
 MINI_ZERO = "#337: with -mini, the tasks of length 0 are not discarded (the tables encode zeroIgnored=false)"
@@ -762,24 +761,31 @@ def test_xcsp3_nooverlap_integer_origins(run, arguments, origins):
 
 # ------------------------------------------------------------------------------------------- degenerated cases
 
-@pytest.mark.parametrize("arguments, n", [("tasks=[(x[0], 1)]", 1), ("tasks=[]", 0), ("origins=x[:1], lengths=[1]", 1),
-                                          ("origins=[], lengths=[]", 0)])
-def test_nooverlap_with_less_than_two_tasks(run, request, arguments, n):
-    # no constraint, with a warning
-    if "origins" in arguments:
-        request.applymarker(bug(LESS_THAN_TWO))
-    r = run(X3 + f"satisfy(NoOverlap({arguments}), x[0] == 1)")
+@pytest.mark.parametrize("arguments, n", [
+    ("tasks=[(x[0], 1)]", 1),
+    ("tasks=[]", 0),
+    ("tasks=[((x[0], y[0]), (1, 2))]", 1),
+    ("origins=x[:1], lengths=[1]", 1),
+    ("origins=x[:1], lengths=[2]", 1),
+    ("origins=x[:1], lengths=2", 1),
+    ("origins=x[:1], lengths=y[:1]", 1),
+    ("origins=[x[0] + 1], lengths=[2]", 1),  # no auxiliary variable
+    ("origins=[3], lengths=[2]", 1),  # no auxiliary variable
+    ("origins=[], lengths=[]", 0),
+    ("origins=[], lengths=2", 0),
+    ("origins=[(x[0], y[0])], lengths=[(1, 1)]", 1),
+    ("origins=[(x[0], y[0])], lengths=[(2, 1)]", 1),
+    ("origins=zip(x[:1], y[:1]), lengths=zip([2], [1])", 1),
+    ("origins=[x[:1], y[:1]], lengths=[[1], [2]]", 1),  # given by dimension
+    ("origins=[x[:0], y[:0]], lengths=[[], []]", 0),  # given by dimension
+])
+def test_nooverlap_with_less_than_two_tasks(run, arguments, n):
+    # no constraint, with a warning, whatever the form is (#334): XCSP3 requires at least two tasks or boxes
+    r = run(XY2 + f"satisfy(NoOverlap({arguments}), x[0] == 1)")
     assert r.ok, r.report()
-    assert r.xml.find("constraints//noOverlap") is None, r.report()
+    assert [c.tag for c in r.xml.find("constraints")] == ["intension"], r.report()
+    assert "aux_gb" not in "".join(r.xml.itertext()), r.report()
     assert f"A constraint NoOverlap discarded because defined with {n} task" in r.stdout + r.stderr, r.report()
-
-
-@bug(LESS_THAN_TWO)
-def test_nooverlap_with_a_single_box(run):
-    # XCSP3 requires at least two boxes
-    r = run(XY2 + "satisfy(NoOverlap(origins=[(x[0], y[0])], lengths=[(1, 1)]), x[0] == 1)")
-    assert r.ok, r.report()
-    assert r.xml.find("constraints//noOverlap") is None, r.report()
 
 
 # --------------------------------------------------------------------------------------------------- invalid cases
