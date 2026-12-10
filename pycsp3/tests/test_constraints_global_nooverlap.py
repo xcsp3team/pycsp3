@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-INVALID = "#333: invalid arguments stop with an assert without message or a Python error raised inside PyCSP3"
 LESS_THAN_TWO = "#334: a constraint NoOverlap with less than two tasks given by origins and lengths, or a single box, is not discarded consistently"
 MINI_2D = "#335: with -mini, NoOverlap in two dimensions fails (TypeError: dom.smallest_value without parentheses)"
 MINI_VARIABLE_LENGTHS = "#336: with -mini, a NoOverlap with variable lengths is discarded silently (warning: a node is evaluated as a Boolean)"
@@ -786,19 +785,11 @@ def test_nooverlap_with_a_single_box(run):
 # --------------------------------------------------------------------------------------------------- invalid cases
 
 INVALID_CASES = [
-    ("origins=x, lengths=None", "#333"),  # missing or invalid arguments
-    ("origins=None, lengths=[1, 2, 3]", "#333"),
-    ("", "#333"),
-    ("tasks=[(x[0], 1), (x[1], 2)], origins=x", "#333"),
-    ("tasks=[(x[0], 1), (x[1],)]", "#333"),
-    ("tasks=[(x[0], 1), x[1]]", "#333"),
-    ("tasks=[(x[0], 1), (x[1], 2, 3)]", "#333"),
-    ("[Task(origin=x[i], length=2, height=1) for i in range(3)]", "#333"),
     ("origins=x, lengths=[1.5, 2, 1]", None),
     ("origins=x, lengths=['a', 2, 1]", None),
     ("origins=x, lengths=[-1, 2, 1]", "#340"),
 ]
-MARKS = {"#333": INVALID, "#340": NEGATIVE}
+MARKS = {"#340": NEGATIVE}
 
 
 @pytest.mark.parametrize("arguments", [pytest.param(a, marks=bug(MARKS[p]) if p else ()) for a, p in INVALID_CASES])
@@ -882,6 +873,45 @@ def test_nooverlap_with_zero_ignored_not_boolean(run, arguments, value):
     r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
     assert_fails(r)
     assert f"The parameter zero_ignored of NoOverlap() must be a Boolean, which is not the case of {value}" in r.stdout, r.report()
+
+
+EITHER = "NoOverlap() requires either the tasks (first parameter), or the named parameters origins and lengths, but not both"
+PAIR = "A task of NoOverlap() must be a pair (origin, length), without height, which is not the case of "
+PAIRS = "The tasks of NoOverlap() must be given by a list of pairs (origin, length), which is not the case of "
+ORIGINS = "Without tasks, NoOverlap() requires origins to be a list, which is not the case of "
+LENGTHS = "Without tasks, NoOverlap() requires lengths to be a list or an integer, which is not the case of "
+
+
+@pytest.mark.parametrize("arguments, message", [
+    ("", ORIGINS + "None"),
+    ("origins=None, lengths=[1, 2, 3]", ORIGINS + "None"),
+    ("origins=x[0], lengths=2", ORIGINS + "x[0]"),
+    ("origins=x, lengths=None", LENGTHS + "None"),
+    ("origins=x", LENGTHS + "None"),
+    ("origins=x, lengths=x[0]", LENGTHS + "x[0]"),
+    ("origins=x, lengths=2.5", LENGTHS + "2.5"),
+    ("tasks=[(x[0], 1), (x[1], 2)], origins=x", EITHER),
+    ("x, lengths=[1, 2, 1]", EITHER),
+    ("tasks=x[0]", PAIRS + "x[0]"),
+    ("tasks=x", PAIR + "x[0]"),
+    ("tasks=[x[0]]", PAIR + "x[0]"),  # checked even if there is a single task
+    ("tasks=[(x[0], 1), (x[1],)]", PAIR + "(x[1],)"),
+    ("tasks=[(x[0], 1), x[1]]", PAIR + "x[1]"),
+    ("tasks=[(x[0], 1), (x[1], 2, 3)]", PAIR + "(x[1], 2, 3)"),
+    ("[Task(origin=x[i], length=2, height=1) for i in range(3)]", PAIR + "Task(origin=x[0], length=2, height=1)"),
+])
+def test_nooverlap_with_missing_or_invalid_arguments(run, arguments, message):
+    # an explicit error, instead of an assert without message or of a Python error raised inside PyCSP3 (#333)
+    r = run(XY3 + f"satisfy(NoOverlap({arguments}))")
+    assert_fails(r)
+    assert message in r.stdout, r.report()
+
+
+def test_nooverlap_does_not_modify_the_tasks(run):
+    # the tasks given by the user were replaced by pairs in the list
+    r = run(X3 + "tasks = [Task(origin=x[i], length=2) for i in range(3)]\nsatisfy(NoOverlap(tasks))\n"
+            + "assert all(isinstance(task, Task) for task in tasks), 'tasks modified'")
+    assert r.ok, r.report()
 
 
 def test_nooverlap_on_symbolic_variables(run, solver):
