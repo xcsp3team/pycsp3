@@ -16,7 +16,6 @@ import pytest
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (each bug is reported in the issue given at the start of its reason)
-INTEGER_ORIGINS_3D = "#330: an integer origin of a box of three dimensions is written as such (XCSP3 requires variables)"
 BOOLEAN = "#331: a Boolean length is written True/False in the XCSP3 file"
 ZERO_IGNORED = "#332: the value of zero_ignored is not checked (written as zeroIgnored=\"none\", or discarded)"
 INVALID = "#333: invalid arguments stop with an assert without message or a Python error raised inside PyCSP3"
@@ -123,6 +122,7 @@ SOLVER_BUGS = {
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-True]": ZERO_2D,
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-True]": ZERO_2D,
     "test_nooverlap_3d[COSOCO]": COSOCO_3D,
+    "test_nooverlap_3d_with_an_integer_origin[COSOCO]": COSOCO_3D,
     "test_nooverlap_3d_with_two_boxes[COSOCO]": COSOCO_3D,
     "test_nooverlap_3d_with_variable_and_fixed_lengths[ACE]": PARSER_MIXED,
     "test_nooverlap_3d_with_variable_and_fixed_lengths[CHOCO]": PARSER_MIXED,
@@ -200,6 +200,8 @@ SOLVER_SKIPS = {
     "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-False]": COSOCO_ZERO_IGNORED_FALSE,
     "test_nooverlap_3d[ACE]": ACE_3D,
     "test_nooverlap_3d[CHOCO]": CHOCO_3D,
+    "test_nooverlap_3d_with_an_integer_origin[ACE]": ACE_3D,
+    "test_nooverlap_3d_with_an_integer_origin[CHOCO]": CHOCO_3D,
     "test_nooverlap_3d_with_two_boxes[ACE]": ACE_3D,
     "test_nooverlap_3d_with_two_boxes[CHOCO]": CHOCO_3D,
     "test_nooverlap_3d_with_variable_lengths[CHOCO]": CHOCO_3D,
@@ -383,6 +385,12 @@ def test_nooverlap_with_expressions_and_integers(run, solver, arguments, predica
     check(run, solver, X3 + f"satisfy(NoOverlap({arguments}))", D3, lambda *t: predicate(t))
 
 
+def test_nooverlap_with_only_integer_origins(run, solver):
+    # fixed origins and variable lengths (#330)
+    code = arrays(("l", 3, "range(1, 4)")) + "satisfy(NoOverlap(origins=[0, 2, 4], lengths=l))"
+    check(run, solver, code, [range(1, 4)] * 3, lambda *t: no_overlap1((0, 2, 4), t))
+
+
 def test_nooverlap_with_a_repeated_origin(run, solver):
     # the same variable twice: no solution, unless the length of one of the two tasks is 0
     check(run, solver, XL + "satisfy(NoOverlap(origins=[x[0], x[0], x[1]], lengths=l))", DXL,
@@ -551,7 +559,6 @@ def test_nooverlap_3d_with_two_boxes(run, solver):
     check(run, solver, code, [range(2)] * 6, lambda *t: no_overlap(boxes3(t, 2), [(1, 1, 2), (2, 1, 1)]))
 
 
-@bug(INTEGER_ORIGINS_3D)
 def test_nooverlap_3d_with_an_integer_origin(run, solver):
     lengths = [(1, 1, 2), (1, 2, 1), (2, 1, 1)]
     code = XYZ + f"satisfy(NoOverlap(origins=[(x[0], y[0], 0), (x[1], y[1], z[1]), (x[2], y[2], z[2])], lengths={lengths}))"
@@ -740,11 +747,20 @@ def test_xcsp3_nooverlap_mixed_lengths(run):
     assert _text(r.xml.find("constraints/noOverlap/lengths")) == "l[0] aux_gb[0] aux_gb[1]", r.report()
 
 
-def test_xcsp3_nooverlap_2d_integer_origin(run):
-    # in two dimensions, the origins must be variables: an integer is replaced by an auxiliary variable
-    r = run(XY2 + "satisfy(NoOverlap(origins=[(x[0], 1), (x[1], y[1])], lengths=[(1, 2), (2, 1)]))")
+@pytest.mark.parametrize("arguments, origins", [
+    ("origins=[x[0], 1], lengths=[1, 2]", "x[0] aux_gb[0]"),
+    ("origins=[0, 2, 4], lengths=z", "aux_gb[]"),
+    ("origins=[(x[0], 1), (x[1], y[1])], lengths=[(1, 2), (2, 1)]", "(x[0],aux_gb[0])(x[1],y[1])"),
+    ("origins=[(x[0], y[0], 0), (x[1], y[1], z[1])], lengths=[(1, 1, 2), (1, 2, 1)]", "(x[0],y[0],aux_gb[0])(x[1],y[1],z[1])"),
+    ("origins=[(x[0], 1, 0), (2, y[1], z[1])], lengths=[(1, 1, 2), (1, 2, 1)]", "(x[0],aux_gb[0],aux_gb[1])(aux_gb[2],y[1],z[1])"),
+    ("origins=[(x[0], y[0], z[0], 1), (x[1], y[1], z[1], z[2])], lengths=[(1, 1, 2, 1), (1, 2, 1, 1)]",
+     "(x[0],y[0],z[0],aux_gb[0])(x[1],y[1],z[1],z[2])"),
+], ids=["1D", "1D only integers", "2D", "3D", "3D several", "4D"])
+def test_xcsp3_nooverlap_integer_origins(run, arguments, origins):
+    # whatever the number of dimensions is, the origins must be variables: an integer is replaced by an auxiliary variable (#330)
+    r = run(XY2 + arrays(("z", 3, "range(1, 3)")) + f"satisfy(NoOverlap({arguments}))")
     assert r.ok, r.report()
-    assert _text(r.xml.find("constraints/noOverlap/origins")) == "(x[0],aux_gb[0])(x[1],y[1])", r.report()
+    assert _text(r.xml.find("constraints/noOverlap/origins")) == origins, r.report()
 
 
 @pytest.mark.parametrize("lengths", ["[True, 2, 1]", "[(True, 1), (1, 1), (1, 1)]"], ids=["1D", "2D"])

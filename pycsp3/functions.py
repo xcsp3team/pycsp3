@@ -4011,14 +4011,12 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
             if len(origin) != len(origins[0]):
                 error("The boxes of NoOverlap() must all have the same dimension, which is not the case of the origins " + str(origins[0])
                       + " and " + str(origin))
-    _avoid_mixed_list(origins)
     checkType(origins, [int, Variable])
+    # only variables are authorized in origins, whatever the number of dimensions is: the integers are replaced
+    origins = [tuple(auxiliary().replace_int(v) if isinstance(v, int) else v for v in t) if isinstance(t, tuple) else
+               auxiliary().replace_int(t) if isinstance(t, int) else t for t in origins]
     _avoid_mixed_list(lengths)
     checkType(lengths, ([int, Variable]))
-    if isinstance(origins, list) and len(origins) > 0 and isinstance(origins[0], tuple) and len(origins[0]) == 2:  # if 2D
-        # currently, only variables are authorized in origins
-        origins = [(auxiliary().replace_int(u) if isinstance(u, int) else u, auxiliary().replace_int(v) if isinstance(v, int) else v)
-                   for (u, v) in origins]
     if isinstance(lengths, list) and len(lengths) > 0 and isinstance(lengths[0], tuple) and len(lengths[0]) == 2:  # if 2D
         # a dimension mixing integers and variables: the integers are replaced
         b0 = _is_mixed_list(lengths, 0)
