@@ -298,14 +298,15 @@ def bug(reason):
     return pytest.mark.xfail(strict=True, reason="bug: " + reason)
 
 
-def bug_for(request, solvers, reason):
+def bug_for(request, solvers, reason, strict=True):
     """
     Marks the running test as failing because of a bug, when it is run with one of the specified solvers
     (a name, or a tuple of names). To be called at the start of a test using the fixture solver.
+    The mark must not be strict when the bug does not always make the test fail (e.g., a memory error, which depends on the platform).
     """
     solvers = (solvers,) if isinstance(solvers, str) else solvers
     if request.node.callspec.params.get("solver") in solvers:
-        request.applymarker(bug(reason))
+        request.applymarker(bug(reason) if strict else pytest.mark.xfail(strict=False, reason="bug: " + reason))
 
 
 def assert_fails(r):
