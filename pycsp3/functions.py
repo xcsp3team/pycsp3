@@ -2289,6 +2289,9 @@ def AllEqual(term, *others, excepting=None):
     error_if(term is None, "AllEqual() requires variables (or expressions), which is not the case of None")
     excepting = _excepting_values(excepting, "AllEqual")
     terms = flatten(term, others)
+    for t in terms:
+        if type(t) is bool:  # bool being a subclass of int, it would be taken as an integer below
+            error("AllEqual() does not accept Booleans as terms, which is the case of " + str(t))
     if len(terms) == 0:
         return ConstraintDummyConstant(1)
     if len(terms) == 1 and isinstance(terms[0], (Variable, Node, PartialConstraint)):
