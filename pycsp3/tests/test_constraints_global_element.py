@@ -25,11 +25,11 @@ CHOCO_MATRIX = ("CHOCO 4.10.15-beta (embedded in PyCSP3) misses solutions of ele
 EMPTY_SUPPORTS = ("(to be reported) ACE and CHOCO fail on a table with an empty set of supports, recognized as false by the parser "
                   "(buildCtrFalse(): RuntimeException: Constraint with only conflicts)")
 COSOCO_ROWS = "xcsp3team/cosoco#82: cosoco fails on a matrix given by explicit rows (Matrix variable (x does not exist)"
-ACE_NOOVERLAP_2D = "(to be reported) ACE gives solutions several times for noOverlap in two dimensions, and fails with a variable length"
-COSOCO_NOOVERLAP_2D = ("(to be reported) cosoco gives solutions several times for noOverlap in two dimensions, and fails with a variable length "
-                       "(Solution Error: Disjunctive2DVar is not valid)")
-NOOVERLAP_2D_ZERO = ("noOverlap in two dimensions with variable lengths that can be 0 (zeroIgnored=false) is not supported by the solvers "
-                     "(ACE: unimplemented case, CHOCO: UNSUPPORTED, cosoco: not yet supported)")
+ACE_NOOVERLAP_2D = "xcsp3team/ACE#40: ACE gives solutions several times for noOverlap in two dimensions"
+COSOCO_NOOVERLAP_2D = "xcsp3team/cosoco#122: cosoco gives solutions several times for noOverlap in two dimensions"
+NOOVERLAP_2D_ZERO = ("xcsp3team/ACE#43, xcsp3team/cosoco#127, chocoteam/choco-solver#1295: noOverlap in two dimensions with variable lengths "
+                     "that can be 0 (zeroIgnored=false) is not supported by the solvers (ACE: unimplemented case, CHOCO: UNSUPPORTED, cosoco: not "
+                     "yet supported)")
 COSOCO_CLAUSE = "cosoco does not handle clause (Clause constraint not yet supported, s UNSUPPORTED)"
 COSOCO_IN_SET = ("xcsp3team/cosoco#113: cosoco crashes (segmentation fault) on a disjunction (or an implication) containing in(v,set(...)) with "
                  "variables in the set (CosocoCallbacks::createArrays() takes each element of the set as a constant)")

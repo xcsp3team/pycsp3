@@ -16,29 +16,34 @@ import pytest
 
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
 
-# Bugs of the solvers (sections of the description of the PR of these tests, to be reported after review)
-ACE_DUPLICATES = ("PR #326, ACE1: ACE gives solutions several times (the auxiliary 0/1 variable posted for each pair of tasks, option noOverlapAux, "
+# Bugs of the solvers (reported in the repositories of the solvers, except ACE2, fixed in ACE before being reported)
+ACE_DUPLICATES = ("xcsp3team/ACE#40: ACE gives solutions several times (the auxiliary 0/1 variable posted for each pair of tasks, option noOverlapAux, "
                   "is not determined by the origins)")
 ACE_ZERO = "PR #326, ACE2: ACE does not discard the tasks whose length is the integer 0 (fixed in ACE 1a0939c, not embedded yet)"
-ACE_REPEATED = "PR #326, ACE3: ACE: ERROR without message (control in Disjonctive) when a variable is shared by two tasks or boxes"
-ACE_ZERO_VARIABLE = "PR #326, ACE4: ACE: ERROR without message (control in Disjonctive) with zeroIgnored=false and variable lengths that can be 0"
-CHOCO_ZERO_IGNORED_FALSE = "PR #326, CHOCO1: CHOCO ignores zeroIgnored=false in one dimension (the tasks of length 0 are discarded)"
-COSOCO_DUPLICATES = "PR #326, cosoco1: cosoco gives solutions several times (auxiliary variables __av; the fix of cosoco#73 is not complete)"
-COSOCO_ZERO = "PR #326, cosoco2: cosoco does not discard the tasks whose length is the integer 0 (zeroIgnored is true by default)"
-COSOCO_SHARED = "PR #326, cosoco3: cosoco: wrong solutions (Solution Error) when a variable is shared by two boxes"
-COSOCO_3D = "PR #326, cosoco4: cosoco: missing solutions, or solutions several times, in three dimensions"
-COSOCO_MIXED = "PR #326, cosoco5: cosoco: wrong solutions or segmentation fault when the lengths mix integers and variables (two or three dimensions)"
-PARSER_MIXED = ("PR #326, XCSP3-Java-Tools1: ClassCastException in CtrLoaderInteger.noOverlap (ACE and CHOCO) when the lengths mix integers and "
+ACE_REPEATED = "xcsp3team/ACE#41: ACE: ERROR without message (control in Disjonctive) when a variable is shared by two tasks or boxes"
+ACE_ZERO_VARIABLE = "xcsp3team/ACE#42: ACE: ERROR without message (control in Disjonctive) with zeroIgnored=false and variable lengths that can be 0"
+CHOCO_ZERO_IGNORED_FALSE = "chocoteam/choco-solver#1294: CHOCO ignores zeroIgnored=false in one dimension (the tasks of length 0 are discarded)"
+COSOCO_DUPLICATES = "xcsp3team/cosoco#122: cosoco gives solutions several times (auxiliary variables __av; the fix of cosoco#73 is not complete)"
+COSOCO_ZERO = "xcsp3team/cosoco#123: cosoco does not discard the tasks whose length is the integer 0 (zeroIgnored is true by default)"
+COSOCO_SHARED = "xcsp3team/cosoco#124: cosoco: wrong solutions (Solution Error) when a variable is shared by two boxes"
+COSOCO_3D = "xcsp3team/cosoco#125: cosoco: missing solutions, or solutions several times, in three dimensions"
+COSOCO_MIXED = "xcsp3team/cosoco#126: cosoco: wrong solutions or segmentation fault when the lengths mix integers and variables (two or three dimensions)"
+PARSER_MIXED = ("xcsp3team/XCSP3-Java-Tools#25: ClassCastException in CtrLoaderInteger.noOverlap (ACE and CHOCO) when the lengths mix integers and "
                 "variables otherwise than variables in the first dimension and integers in the second one")
 COSOCO_OLD = ("xcsp3team/cosoco#73: cosoco 2.6.1 gives solutions several times, or misses solutions with variable lengths (fixed after 2.6.1, "
               "not released)")
 
-# The cases that a solver says it does not handle, and the symbolic variables (not reported)
+# The cases that a solver says it does not handle, and the symbolic variables (not reported, except zeroIgnored=false with two dimensions or more,
+# written by PyCSP3 from now on)
 ACE_ZERO_IGNORED_FALSE = "ACE: zeroIgnored=false is not implemented (unimplemented case for noOverlap)"
+ACE_ZERO_IGNORED_FALSE_2D = "xcsp3team/ACE#43: ACE: zeroIgnored=false is not implemented in two dimensions (unimplemented case for noOverlap)"
 ACE_3D = "ACE: noOverlap in three dimensions with fixed lengths is not implemented"
 CHOCO_3D = "CHOCO: noOverlap in three dimensions is not implemented (unimplementedCase of XCallbacks2)"
-CHOCO_ZERO_IGNORED_FALSE_VARIABLE = "CHOCO: zeroIgnored=false with variable lengths in two dimensions is not supported (UNSUPPORTED)"
+CHOCO_ZERO_IGNORED_FALSE_VARIABLE = ("chocoteam/choco-solver#1295: CHOCO: zeroIgnored=false with variable lengths in two dimensions is not supported "
+                                     "(UNSUPPORTED)")
 COSOCO_ZERO_IGNORED_FALSE = "COSOCO: zeroIgnored=false is not supported (Nooverlap with zeroIgnored not yet supported)"
+COSOCO_ZERO_IGNORED_FALSE_2D = ("xcsp3team/cosoco#127: COSOCO: zeroIgnored=false is not supported in two dimensions (Nooverlap with zeroIgnored "
+                                "not yet supported)")
 SYMBOLIC = "noOverlap on symbolic variables is not part of XCSP3"
 
 
@@ -172,21 +177,21 @@ SOLVER_BUGS = {
     "test_nooverlaps_sharing_variables[COSOCO]": COSOCO_DUPLICATES,
 }
 SOLVER_SKIPS = {
-    "test_nooverlap_2d_with_variable_lengths[ACE]": ACE_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_variable_lengths[ACE]": ACE_ZERO_IGNORED_FALSE_2D,
     "test_nooverlap_2d_with_variable_lengths[CHOCO]": CHOCO_ZERO_IGNORED_FALSE_VARIABLE,
-    "test_nooverlap_2d_with_variable_lengths[COSOCO]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-False]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-True]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-False]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-True]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-False]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-True]": ACE_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-False]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-True]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-False]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-True]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-False]": COSOCO_ZERO_IGNORED_FALSE,
-    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-True]": COSOCO_ZERO_IGNORED_FALSE,
+    "test_nooverlap_2d_with_variable_lengths[COSOCO]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-False]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths0-True]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-False]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths1-True]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-False]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[ACE-lengths2-True]": ACE_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-False]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths0-True]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-False]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths1-True]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-False]": COSOCO_ZERO_IGNORED_FALSE_2D,
+    "test_nooverlap_2d_with_zero_lengths[COSOCO-lengths2-True]": COSOCO_ZERO_IGNORED_FALSE_2D,
     "test_nooverlap_3d[ACE]": ACE_3D,
     "test_nooverlap_3d[CHOCO]": CHOCO_3D,
     "test_nooverlap_3d_with_an_integer_origin[ACE]": ACE_3D,
