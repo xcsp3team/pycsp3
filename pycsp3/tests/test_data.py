@@ -447,35 +447,6 @@ def test_task_cumulative_without_height(run, tasks, message):
     assert message in r.stdout, r.report()
 
 
-@pytest.mark.parametrize("parameters, message", [
-    ("origins=s, lengths=[2, 2, 2]", "The heights of Cumulative() must be given, and cannot be None"),
-    ("origins=s, lengths=[2, 2, 2], heights=[1, None, 1]", "The heights of Cumulative() must be given, and cannot be None"),
-    ("origins=s, heights=[1, 1, 1]", "The lengths of Cumulative() must be given, and cannot be None"),
-    ("origins=s, lengths=[2, None, 2], heights=[1, 1, 1]", "The lengths of Cumulative() must be given, and cannot be None"),
-    ("origins=[s[0], None, s[2]], lengths=[2, 2, 2], heights=[1, 1, 1]", "The origins of Cumulative() must be given, and cannot be None"),
-    ("origins=s, lengths=[2, 2, 2], heights=[1, 1]", "In Cumulative(), the number of heights (2) must be the number of origins (3)"),
-    ("origins=s, lengths=[2, 2], heights=[1, 1, 1]", "In Cumulative(), the number of lengths (2) must be the number of origins (3)"),
-    ("origins=s, lengths=[2, 2, 2], heights=[1, 1, 1], ends=s[:2]", "In Cumulative(), the number of ends (2) must be the number of origins (3)"),
-])
-def test_cumulative_invalid_heights_and_sizes(run, parameters, message):
-    # found with #90 (tasks without height); to be moved into the tests of the constraint Cumulative
-    r = run(f"""
-        s = VarArray(size=3, dom=range(3))
-        satisfy(Cumulative({parameters}) <= 2)
-    """)
-    assert_fails(r)
-    assert message in r.stdout, r.report()
-
-
-@pytest.mark.parametrize("parameters", ["origins=s, lengths=2, heights=1", "origins=s, lengths=[2, 2, 2], heights=[1, 1, 1], ends=s"])
-def test_cumulative_valid_parameters(run, parameters):
-    r = run(f"""
-        s = VarArray(size=3, dom=range(3))
-        satisfy(Cumulative({parameters}) <= 2)
-    """)
-    assert r.ok and r.xml.find("constraints/cumulative") is not None, r.report()
-
-
 def test_task_nooverlap_solutions(run, solver, request):
     bug_for(request, "COSOCO", "xcsp3team/cosoco#73: cosoco enumerates the solutions of a constraint NoOverlap several times")
     r = run("""
