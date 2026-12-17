@@ -3,6 +3,7 @@ import inspect
 import math
 import types
 from collections import namedtuple
+from collections.abc import Iterable
 
 from pycsp3.classes.auxiliary.conditions import Condition, ConditionInterval, ConditionSet, eq, le
 from pycsp3.classes.auxiliary.enums import TypeOrderedOperator, TypeConditionOperator, TypeVar, TypeCtr, TypeCtrArg, TypeRank
@@ -617,10 +618,10 @@ def Not(arg, meta=False):
         # a solution: [0, 0, 0, 0]
     """
     if options.use_meta or meta:
-        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(arg)))
+        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(flatten(arg))))
     res = manage_global_indirection(arg)
     if res is None:
-        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(arg)))
+        return ENot(_wrap_intension_constraints(_complete_partial_forms_of_constraints(flatten(arg))))
     return ~res[0] if len(res) == 1 else ~conjunction(*res)
 
 
@@ -2142,6 +2143,9 @@ def AllDifferent(term, *others, excepting=None, matrix=False):
         else:
             return [AllDifferent(row) for row in matrix] + [AllDifferent(col) for col in columns(matrix)]
     terms = flatten(term, others)
+    for t in terms:
+        if type(t) is bool:  # bool being a subclass of int, it would be taken as an integer below (#343)
+            error("AllDifferent() does not accept Booleans as terms, which is the case of " + str(t))
     if len(terms) == 0 or (len(terms) == 1 and isinstance(terms[0], (Variable, Node))):  # integers alone are reported just below
         return None
     V = sorted(term for term in terms if isinstance(term, int))
@@ -2285,6 +2289,9 @@ def AllEqual(term, *others, excepting=None):
     error_if(term is None, "AllEqual() requires variables (or expressions), which is not the case of None")
     excepting = _excepting_values(excepting, "AllEqual")
     terms = flatten(term, others)
+    for t in terms:
+        if type(t) is bool:  # bool being a subclass of int, it would be taken as an integer below
+            error("AllEqual() does not accept Booleans as terms, which is the case of " + str(t))
     if len(terms) == 0:
         return ConstraintDummyConstant(1)
     if len(terms) == 1 and isinstance(terms[0], (Variable, Node, PartialConstraint)):
@@ -3913,6 +3920,23 @@ def _avoid_mixed_list(t):  # TODO for simple lists here, and for tuples?
                 t[i] = auxiliary().replace_int(v)
 
 
+def _given_by_dimension(origins, lengths):
+    """
+    Returns True if the origins and lengths of boxes are given by dimension, as in origins=(x, y), lengths=(w, h), instead of being given box by box.
+    This does not depend on the number of boxes (#329): two tuples are always two boxes, and otherwise, two dimensions do not share any array
+    of variables, contrary to two boxes, as [x[0], y[0]] and [x[1], y[1]], or two rows of a matrix
+    """
+    if any(not isinstance(t, (list, tuple)) or len(t) != 2 or any(not isinstance(v, (list, tuple)) for v in t) for t in (origins, lengths)):
+        return False
+    if all(isinstance(t, tuple) for t in origins) or len({len(t) for t in (*origins, *lengths)}) != 1:
+        return False
+    if all(len(t) == 0 for t in (*origins, *lengths)):  # no box at all (#334)
+        return True
+    arrays0, arrays1 = [{x.prefix for v in t for x in (v.scope() if isinstance(v, Node) else [v]) if isinstance(x, Variable) and x.indexes is not None}
+                        for t in origins]
+    return len(arrays0 | arrays1) > 0 and arrays0.isdisjoint(arrays1)
+
+
 @_constants_as_integers
 def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     """
@@ -3920,10 +3944,12 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
     The tasks, each one given by an origin and a length, cannot overlap (in time for 1D tasks, in the plane for 2D rectangles).
 
     Either the tasks are specified as pairs, or the tasks are given by the named parameters origins and lengths.
+    In 2D, the origins and lengths are given box by box, as tuples (or as the rows of a matrix), or by dimension, as in
+    origins=(x, y), lengths=(w, h) where x and y are two different arrays of variables.
 
     :param tasks: the tasks given as pairs composed of an origin and a length
     :param origins: the origins of the tasks
-    :param lengths: the lengths of the tasks
+    :param lengths: the lengths of the tasks, which cannot be negative
     :param zero_ignored: if True, the tasks with length 0 must be discarded
     :return: a constraint NoOverlap
     :example:
@@ -3957,39 +3983,63 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
            NoOverlap(origins=s, lengths=[2, 0, 3], zero_ignored=False)
         )
     """
+    if not isinstance(zero_ignored, bool):
+        error("The parameter zero_ignored of NoOverlap() must be a Boolean, which is not the case of " + repr(zero_ignored))
     if tasks is not None:
-        assert origins is None and lengths is None
-        tasks = list(tasks) if isinstance(tasks, (tuple, set, frozenset, types.GeneratorType)) else tasks
-        if len(tasks) <= 1:
-            warning("A constraint NoOverlap discarded because defined with " + str(len(tasks)) + " task", "nooverlap_" + str(len(tasks)) + "_task")
-            return ConstraintDummyConstant(1)  # return None
-        assert isinstance(tasks, list) and len(tasks) > 0
-        for i, task in enumerate(tasks):
-            assert isinstance(task, (tuple, list)) and len(task) in (2, 3)
-            if len(task) == 3:
-                assert task[2] is None
-                tasks[i] = task[:2]
-        origins, lengths = zip(*tasks)
-    if isinstance(origins, zip):
-        origins = list(origins)
-    if isinstance(lengths, zip):
-        lengths = list(lengths)
-    if len(origins) == 2 and isinstance(lengths, (tuple, list)) and len(lengths) == 2 and all(
-            isinstance(t, (list, tuple)) for t in [origins[0], origins[1], lengths[0], lengths[1]]) and len(
-        origins[0]) != 2:
-        assert len(origins[0]) == len(origins[1]) == len(lengths[0]) == len(lengths[1])
-        origins = [(origins[0][i], origins[1][i]) for i in range(len(origins[0]))]
-        lengths = [(lengths[0][i], lengths[1][i]) for i in range(len(lengths[0]))]
-    lengths = [lengths for _ in range(len(origins))] if isinstance(lengths, int) else lengths
+        if origins is not None or lengths is not None:
+            error("NoOverlap() requires either the tasks (first parameter), or the named parameters origins and lengths, but not both")
+        if not isinstance(tasks, Iterable):
+            error("The tasks of NoOverlap() must be given by a list of pairs (origin, length), which is not the case of " + str(tasks))
+        tasks = list(tasks)  # any iterable is accepted, as a zip (#341)
+        for task in tasks:
+            if not isinstance(task, (tuple, list)) or not (len(task) == 2 or (len(task) == 3 and task[2] is None)):  # None for a Task without height
+                error("A task of NoOverlap() must be a pair (origin, length), without height, which is not the case of " + str(task))
+        origins, lengths = [task[0] for task in tasks], [task[1] for task in tasks]
+    else:
+        if not isinstance(origins, Iterable):
+            error("Without tasks, NoOverlap() requires origins to be a list, which is not the case of " + str(origins))
+        if not isinstance(lengths, (Iterable, int)):
+            error("Without tasks, NoOverlap() requires lengths to be a list or an integer, which is not the case of " + str(lengths))
+    origins = list(origins)
+    lengths = [lengths for _ in origins] if isinstance(lengths, int) else list(lengths)
+    if tasks is None and _given_by_dimension(origins, lengths):
+        origins, lengths = list(zip(*origins)), list(zip(*lengths))
+    if len(origins) != len(lengths):
+        error("NoOverlap() requires as many lengths as origins, which is not the case with " + str(len(origins)) + " origins and "
+              + str(len(lengths)) + " lengths")
+    if len(origins) <= 1:  # whatever the form is (#334), and before introducing auxiliary variables
+        warning("A constraint NoOverlap discarded because defined with " + str(len(origins)) + " task", "nooverlap_" + str(len(origins)) + "_task")
+        return ConstraintDummyConstant(1)
+    for name, terms in (("origins", origins), ("lengths", lengths)):
+        for i, t in enumerate(terms):
+            if any(v is None for v in flatten(t, keep_none=True, call_cp_array=False)):
+                error("The " + name + " of NoOverlap() cannot contain None (e.g., a hole of an array), which is the case at index " + str(i))
+    for v in flatten(lengths, call_cp_array=False):  # expressions are not checked, as the bounds of their values are only approximated
+        if isinstance(v, int) and v < 0:
+            error("The lengths of NoOverlap() cannot be negative, which is the case of " + str(v))
+        if isinstance(v, VariableInteger) and v.dom.smallest_value() < 0:
+            error("The lengths of NoOverlap() cannot be negative, which is possible for " + str(v) + " whose domain is " + str(v.dom))
     origins, lengths = _terms_as_variables(origins), _terms_as_variables(lengths)  # 2D origins and lengths given as tuples
-    _avoid_mixed_list(origins)
+    if any(isinstance(t, tuple) for t in origins + lengths):  # if boxes
+        for origin, length in zip(origins, lengths):
+            if not isinstance(origin, tuple) or not isinstance(length, tuple) or len(origin) != len(length):
+                error("NoOverlap() with boxes requires the origin and the length of each box to be tuples of the same size, which is not the case of "
+                      + str(origin) + " and " + str(length))
+            if len(origin) < 2:
+                error("NoOverlap() with boxes requires at least two dimensions, which is not the case of the origin " + str(origin))
+            if len(origin) != len(origins[0]):
+                error("The boxes of NoOverlap() must all have the same dimension, which is not the case of the origins " + str(origins[0])
+                      + " and " + str(origin))
+    for name, terms in (("origins", origins), ("lengths", lengths)):
+        for v in flatten(terms, call_cp_array=False):
+            if type(v) is bool:  # bool being a subclass of int, it would be accepted by checkType()
+                error("NoOverlap() does not accept Booleans as " + name + ", which is the case of " + str(v))
     checkType(origins, [int, Variable])
+    # only variables are authorized in origins, whatever the number of dimensions is: the integers are replaced
+    origins = [tuple(auxiliary().replace_int(v) if isinstance(v, int) else v for v in t) if isinstance(t, tuple) else
+               auxiliary().replace_int(t) if isinstance(t, int) else t for t in origins]
     _avoid_mixed_list(lengths)
     checkType(lengths, ([int, Variable]))
-    if isinstance(origins, list) and len(origins) > 0 and isinstance(origins[0], tuple) and len(origins[0]) == 2:  # if 2D
-        # currently, only variables are authorized in origins
-        origins = [(auxiliary().replace_int(u) if isinstance(u, int) else u, auxiliary().replace_int(v) if isinstance(v, int) else v)
-                   for (u, v) in origins]
     if isinstance(lengths, list) and len(lengths) > 0 and isinstance(lengths[0], tuple) and len(lengths[0]) == 2:  # if 2D
         # a dimension mixing integers and variables: the integers are replaced
         b0 = _is_mixed_list(lengths, 0)
@@ -3997,14 +4047,20 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
         if b0 or b1:
             lengths = [(auxiliary().replace_int(u) if b0 and isinstance(u, int) else u, auxiliary().replace_int(v) if b1 and isinstance(v, int) else v)
                        for (u, v) in lengths]
+    if isinstance(origins[0], tuple):
+        # with boxes, zero_ignored is forced to False (for the moment); this only matters (and so, is only written) when a length can be 0
+        zero_ignored = not any(v == 0 if isinstance(v, int) else 0 in v.dom.all_values() for t in lengths for v in t)
     if options.mini:
-        assert zero_ignored is True  # for the moment
+        error_if(any(isinstance(v, Variable) for v in flatten(lengths)), "NoOverlap() with variable lengths is not accepted with the option -mini")
+        error_if(isinstance(origins[0], tuple) and len(origins[0]) > 2, "NoOverlap() with more than two dimensions is not accepted with the option -mini")
         t = []
         if isinstance(origins[0], Variable):  # 1D
             for i in range(len(origins)):
                 for j in range(i + 1, len(origins)):
                     xi, xj = origins[i], origins[j]
                     li, lj = lengths[i], lengths[j]
+                    if zero_ignored and 0 in (li, lj):
+                        continue
                     if xi.dom.greatest_value() + li <= xj.dom.smallest_value() or xj.dom.greatest_value() + lj <= xi.dom.smallest_value():
                         continue
                     t.append((xi, xj) in to_starred_table_for_no_overlap1(xi, xj, li, lj))
@@ -4013,9 +4069,9 @@ def NoOverlap(tasks=None, *, origins=None, lengths=None, zero_ignored=True):
                 for j in range(i + 1, len(origins)):
                     xi, xj, yi, yj = origins[i][0], origins[j][0], origins[i][1], origins[j][1]
                     wi, wj, hi, hj = lengths[i][0], lengths[j][0], lengths[i][1], lengths[j][1]
-                    if xi.dom.greatest_value() + wi <= xj.dom.smallest_value or xj.dom.greatest_value() + wj <= xi.dom.smallest_value():
+                    if xi.dom.greatest_value() + wi <= xj.dom.smallest_value() or xj.dom.greatest_value() + wj <= xi.dom.smallest_value():
                         continue
-                    if yi.dom.greatest_value + hi <= yj.dom.smallest_value or yj.dom.greatest_value() + hj <= yi.dom.smallest_value():
+                    if yi.dom.greatest_value() + hi <= yj.dom.smallest_value() or yj.dom.greatest_value() + hj <= yi.dom.smallest_value():
                         continue
                     t.append((xi, xj, yi, yj) in to_starred_table_for_no_overlap2(xi, xj, yi, yj, wi, wj, hi, hj))
         return t

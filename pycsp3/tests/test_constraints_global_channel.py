@@ -11,6 +11,8 @@ According to XCSP3 (the start indexes s1 and s2 being 0 by default, and the only
 A value that is not an index of the channeled list (j outside the list) cannot be assigned, as for an index of Element.
 """
 
+import sys
+
 import pytest
 
 from harness import assert_fails, assert_solutions, brute_force, bug, bug_for
@@ -22,6 +24,7 @@ ACE_REPEATED = "xcsp3team/ACE#38: ACE: ERROR without message (control areAllDist
 ACE_VALUE = ("xcsp3team/ACE#39: ACE: ERROR without message (control in Problem.channel) when the domain of the value is not exactly the "
              "range of the indexes of the list")
 COSOCO_RANGE = "xcsp3team/cosoco#115: COSOCO: segmentation fault when the values of a variable of a list are not indexes of the channeled list"
+COSOCO_RANGE_STRICT = sys.platform != "darwin"  # this memory error does not always crash cosoco on macOS, so the mark cannot be strict there
 COSOCO_REPEATED_WRONG = ("xcsp3team/cosoco#118: COSOCO: wrong solutions when a variable is repeated in the second list, longer than the first "
                          "one (element constraints posted on a list with a repeated variable)")
 ACE_VALUE_DOMAIN_0 = ("xcsp3team/ACE#39: ACE: ERROR without message (control areAllInitiallyBoolean in Problem.channel) when a variable "
@@ -173,7 +176,7 @@ def test_channel_with_a_value_whose_domain_is_not_the_indexes(run, solver, reque
 def test_channel_one_list_with_values_out_of_the_indexes(run, solver, request, dom, values):
     if dom != "range(1, 5)":  # with as many values as indexes, ACE does not fail (and there is no solution)
         bug_for(request, "ACE", ACE_RANGE)
-    bug_for(request, "COSOCO", COSOCO_RANGE)
+    bug_for(request, "COSOCO", COSOCO_RANGE, strict=COSOCO_RANGE_STRICT)
     check(run, solver, arrays(("x", 4, dom)) + "satisfy(Channel(x))", [values] * 4, lambda *t: channel1(t))
 
 
@@ -205,14 +208,14 @@ def test_channel_two_lists_of_different_sizes_with_shifted_values(run, solver, r
 def test_channel_two_lists_with_values_out_of_the_indexes(run, solver, request, domx, valx, domy, valy):
     bug_for(request, "ACE", ACE_RANGE)
     if domx == "range(5)":  # COSOCO crashes when a value of x is 2 (or more) above the last index of y
-        bug_for(request, "COSOCO", COSOCO_RANGE)
+        bug_for(request, "COSOCO", COSOCO_RANGE, strict=COSOCO_RANGE_STRICT)
     code = arrays(("x", 3, domx), ("y", 3, domy)) + "satisfy(Channel(x, y))"
     check(run, solver, code, [valx] * 3 + [valy] * 3, lambda *t: channel2(t[:3], t[3:]))
 
 
 def test_channel_two_lists_of_different_sizes_with_values_out_of_the_indexes(run, solver, request):
     bug_for(request, "ACE", ACE_RANGE)
-    bug_for(request, "COSOCO", COSOCO_RANGE)
+    bug_for(request, "COSOCO", COSOCO_RANGE, strict=COSOCO_RANGE_STRICT)
     code = arrays(("x", 2, "range(5)"), ("y", 3, "range(-1, 3)")) + "satisfy(Channel(x, y))"
     check(run, solver, code, [range(5)] * 2 + [range(-1, 3)] * 3, lambda *t: channel2(t[:2], t[2:]))
 

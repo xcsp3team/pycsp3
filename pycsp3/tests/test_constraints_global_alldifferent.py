@@ -363,6 +363,11 @@ def test_invalid_alldifferent(run, constraint):
 @pytest.mark.parametrize("constraint, message", [
     ("AllDifferent(None)", "AllDifferent() requires variables (or expressions), which is not the case of None"),
     ("AllDifferent(5)", "AllDifferent() requires at least one variable (or expression), and not only integers, which is not the case of [5]"),
+    ("AllDifferent(x[0], True)", "AllDifferent() does not accept Booleans as terms, which is the case of True"),  # #343
+    ("AllDifferent([x[0], x[1], False])", "AllDifferent() does not accept Booleans as terms, which is the case of False"),
+    ("AllDifferent(x, True, 1)", "AllDifferent() does not accept Booleans as terms, which is the case of True"),
+    ("AllDifferent(True)", "AllDifferent() does not accept Booleans as terms, which is the case of True"),
+    ("AllDifferent(x[0], x[1] in {1, 2})", "AllDifferent() does not accept Booleans as terms, which is the case of True"),  # 'in' gives a Boolean
     ("AllDifferent(x, excepting=True)",
      "The parameter excepting of AllDifferent() must be given an integer, or an enumeration (list, tuple, set, range) of integers, which is not the case of True"),  # #218
     ("AllDifferent(x, excepting=[[2], [0]])", "The parameter excepting of AllDifferent() must be given an integer, or an enumeration (list, tuple, set, range) of "

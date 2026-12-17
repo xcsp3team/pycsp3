@@ -251,6 +251,10 @@ def test_invalid_allequal(run, constraint):
 @pytest.mark.parametrize("constraint, message", [
     ("AllEqual(None)", "AllEqual() requires variables (or expressions), which is not the case of None"),
     ("AllEqual(5)", "AllEqual() requires at least one variable (or expression), and not only integers, which is not the case of [5]"),
+    ("AllEqual(x, True)", "AllEqual() does not accept Booleans as terms, which is the case of True"),
+    ("AllEqual([x[0], x[1], False])", "AllEqual() does not accept Booleans as terms, which is the case of False"),
+    ("AllEqual(True)", "AllEqual() does not accept Booleans as terms, which is the case of True"),
+    ("AllEqual(x[0], x[1] in {1, 2})", "AllEqual() does not accept Booleans as terms, which is the case of True"),  # 'in' gives a Boolean
     ("AllEqual(x, excepting=True)",
      "The parameter excepting of AllEqual() must be given an integer, or an enumeration (list, tuple, set, range) of integers, which is not the case of True"),  # #218
     ("AllEqual(x, excepting=[1, 1])", "A value is given several times in the parameter excepting of AllEqual(), which is not allowed: [1, 1]"),
