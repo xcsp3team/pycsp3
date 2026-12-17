@@ -4,10 +4,12 @@ Tests of the constraint Cumulative of the section Constraints (Global) of the AP
 the named parameters origins, lengths, ends and heights, subject to a condition, in groups of constraints, in logical expressions and as an objective.
 
 Each constraint is solved with ACE, CHOCO and COSOCO, all the solutions being compared with the ones computed by brute force.
-According to XCSP3 (Semantics 25 of XCSP3-core, Semantics 38 of XCSP3 for <ends>):
- - cumulative(X, L, H, (op, k)) holds iff, at each time point t, the sum of the heights h_i of the tasks such that x_i <= t < x_i + l_i satisfies (op, k);
-   the time points where no task is in progress count too (sum 0), and the time points are taken in Z here (in N in the specification);
- - with <ends>, we have additionally x_i + l_i = e_i for each task i.
+According to XCSP3 (Semantics 25 of XCSP3-core, Semantics 38 of XCSP3 for <ends>), with the time points of the horizon (#354):
+ - cumulative(X, L, H, (op, k)) holds iff, at each time point t of the horizon lo <= t < hi, the sum of the heights h_i of the tasks such that
+   x_i <= t < x_i + l_i satisfies (op, k), lo being the smallest possible origin and hi the largest possible end (the largest origin plus the largest
+   length), given by the domains; the time points of the horizon where no task is in progress count too (sum 0);
+ - with <ends>, we have additionally x_i + l_i = e_i for each task i;
+ - with a condition other than (lt, k) and (le, k), which the solvers do not accept, the constraint is decomposed by PyCSP3 (#354).
 """
 
 import pytest
@@ -26,8 +28,6 @@ ENDS = ("#351: Cumulative() refuses integers and expressions as ends (they are r
         "and reports a None in ends as a wrong number of ends")
 ARITHMETIC_TERM = "#352: a component Cumulative used as an arithmetic term gives an AssertionError without message"
 OBJECTIVE = "#353: minimize(Cumulative(...)) writes an objective of type cumulative, which is not part of XCSP3 (NullPointerException in ACE and CHOCO)"
-OTHER_CONDITIONS = ("#354: Cumulative() with a condition other than le and lt (question): ge, gt and eq with a positive limit can never be satisfied "
-                    "(Semantics 25), and the solvers disagree (PR #344: ACE3, CHOCO1, cosoco1)")
 EMPTY_SUPPORTS = ("(to be reported) ACE and CHOCO fail on a table with an empty set of supports, recognized as false by the parser "
                   "(buildCtrFalse(): RuntimeException: Constraint with only conflicts)")
 
@@ -38,12 +38,12 @@ ACE_SHARED = ("PR #344, ACE2: ACE fails when a variable is shared by two tasks (
 CHOCO_DUPLICATES = "PR #344, CHOCO1: CHOCO gives solutions several times"
 CHOCO_ENDS = "PR #344, CHOCO2: CHOCO ignores <ends> (wrong solutions, the ends being free)"
 COSOCO_OPERATOR = "PR #344, cosoco1: cosoco ignores the operator of the condition (lt, in and notin are handled as le)"
+COSOCO_EVALUATE_SET = ("(to be reported) cosoco: c can't evaluate set (status UNKNOWN) on a disjunction containing a conjunction of six expressions "
+                       "with in(v,set(...)), also without Cumulative (or(eq(z,1),and(in(v[0],set(0,1)),eq(v[1],0),...)))")
 COSOCO_NEGATIVE_ORIGINS = "PR #344, cosoco2: cosoco: Solution Error (constraint Cumulative is not valid) when an origin can be negative"
 
 # Cases that a solver says it does not handle (skipped)
 ACE_ENDS = "ACE: <ends> is not implemented (unimplemented case for cumulative)"
-ACE_IN = "ACE: the operators in and notin are not implemented (unimplemented case for cumulative)"
-CHOCO_IN = "CHOCO: the operators in and notin are not implemented (unimplementedCase of XCallbacks2)"
 COSOCO_ENDS = "COSOCO: <ends> is not supported (s UNSUPPORTED)"
 COSOCO_REPEATED = "COSOCO: a variable cannot be repeated in the scope of cumulative (scope contains variable many times)"
 COSOCO_VARIABLE_LENGTHS_AND_LIMIT = "COSOCO: variable lengths with a variable limit are not implemented (s UNSUPPORTED)"
@@ -57,6 +57,10 @@ KNOWN_BUGS = {
     "test_cumulative_as_an_arithmetic_term[in a sum]": ARITHMETIC_TERM,
     "test_cumulative_as_an_arithmetic_term[plus an integer]": ARITHMETIC_TERM,
     "test_cumulative_as_an_objective": OBJECTIVE,
+    "test_cumulative_decomposed_in_logical_expressions[COSOCO-in]": COSOCO_EVALUATE_SET,
+    "test_cumulative_decomposed_in_logical_expressions[COSOCO-not in]": COSOCO_EVALUATE_SET,
+    "test_cumulative_decomposed_without_task_in_progress[ACE-never]": EMPTY_SUPPORTS,
+    "test_cumulative_decomposed_without_task_in_progress[CHOCO-never]": EMPTY_SUPPORTS,
     "test_cumulative_example_minimizing_the_limit[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_example_project_scheduling[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_example_with_ends[CHOCO]": CHOCO_ENDS,
@@ -80,9 +84,6 @@ KNOWN_BUGS = {
     "test_cumulative_with_booleans[Boolean in a task]": BOOLEANS,
     "test_cumulative_with_booleans[Boolean length]": BOOLEANS,
     "test_cumulative_with_booleans[Boolean lengths]": BOOLEANS,
-    "test_cumulative_with_conditions_in_and_not_in[COSOCO-in range]": COSOCO_OPERATOR,
-    "test_cumulative_with_conditions_in_and_not_in[COSOCO-in set]": COSOCO_OPERATOR,
-    "test_cumulative_with_conditions_in_and_not_in[COSOCO-not in range]": COSOCO_OPERATOR,
     "test_cumulative_with_conditions_le_and_lt[COSOCO-gt reversed]": COSOCO_OPERATOR,
     "test_cumulative_with_conditions_le_and_lt[COSOCO-lt 2]": COSOCO_OPERATOR,
     "test_cumulative_with_conditions_le_and_lt[COSOCO-lt]": COSOCO_OPERATOR,
@@ -113,21 +114,13 @@ KNOWN_BUGS = {
     "test_cumulative_with_one_task_whose_length_can_be_0[CHOCO-origins]": CHOCO_DUPLICATES,
     "test_cumulative_with_one_task_whose_length_can_be_0[CHOCO-tasks]": FEWER_THAN_TWO_TASKS,
     "test_cumulative_with_one_task_whose_length_can_be_0[COSOCO-tasks]": FEWER_THAN_TWO_TASKS,
-    "test_cumulative_with_other_conditions[ACE-eq 0]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[ACE-eq]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[ACE-ge]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[ACE-gt]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[ACE-ne 3]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[ACE-ne]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[CHOCO-ge]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[CHOCO-gt]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[CHOCO-ne 3]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[CHOCO-ne]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[COSOCO-ne 3]": OTHER_CONDITIONS,
-    "test_cumulative_with_other_conditions[COSOCO-ne]": OTHER_CONDITIONS,
     "test_cumulative_with_variable_heights[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_with_variable_heights_and_a_variable_limit[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_with_variable_heights_that_can_be_0[CHOCO]": CHOCO_DUPLICATES,
+    "test_cumulative_with_other_conditions[ACE-eq 0]": EMPTY_SUPPORTS,
+    "test_cumulative_with_other_conditions[ACE-eq]": EMPTY_SUPPORTS,
+    "test_cumulative_with_other_conditions[CHOCO-eq 0]": EMPTY_SUPPORTS,
+    "test_cumulative_with_other_conditions[CHOCO-eq]": EMPTY_SUPPORTS,
     "test_cumulative_with_variable_lengths_and_a_variable_limit[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_with_variable_lengths_and_heights[CHOCO]": CHOCO_DUPLICATES,
     "test_cumulative_with_variable_lengths_that_can_be_0[CHOCO]": CHOCO_DUPLICATES,
@@ -147,16 +140,6 @@ SOLVER_SKIPS = {
     "test_cumulative_example_with_ends[ACE]": ACE_ENDS,
     "test_cumulative_example_with_ends[COSOCO]": COSOCO_ENDS,
     "test_cumulative_with_a_repeated_origin[COSOCO]": COSOCO_REPEATED,
-    "test_cumulative_with_conditions_in_and_not_in[ACE-in range without 0]": ACE_IN,
-    "test_cumulative_with_conditions_in_and_not_in[ACE-in range]": ACE_IN,
-    "test_cumulative_with_conditions_in_and_not_in[ACE-in set]": ACE_IN,
-    "test_cumulative_with_conditions_in_and_not_in[ACE-not in range]": ACE_IN,
-    "test_cumulative_with_conditions_in_and_not_in[ACE-not in set]": ACE_IN,
-    "test_cumulative_with_conditions_in_and_not_in[CHOCO-in range without 0]": CHOCO_IN,
-    "test_cumulative_with_conditions_in_and_not_in[CHOCO-in range]": CHOCO_IN,
-    "test_cumulative_with_conditions_in_and_not_in[CHOCO-in set]": CHOCO_IN,
-    "test_cumulative_with_conditions_in_and_not_in[CHOCO-not in range]": CHOCO_IN,
-    "test_cumulative_with_conditions_in_and_not_in[CHOCO-not in set]": CHOCO_IN,
     "test_cumulative_with_ends[ACE]": ACE_ENDS,
     "test_cumulative_with_ends[COSOCO]": COSOCO_ENDS,
     "test_cumulative_with_ends_and_variable_lengths[ACE]": ACE_ENDS,
@@ -181,14 +164,23 @@ OPERATORS = {"le": lambda a, b: a <= b, "lt": lambda a, b: a < b, "ge": lambda a
              "eq": lambda a, b: a == b, "ne": lambda a, b: a != b}
 
 
-def cumulative(x, lengths, heights, limit, op="le", ends=None):
-    """Returns True if the tasks of origins x, lengths and heights satisfy the condition (op, limit) at each time point (Semantics 25).
-    op can also be a predicate on the cumulated height; the time points where no task is in progress (cumulated height 0) count too."""
+def cumulative(x, lengths, heights, limit, op="le", ends=None, horizon=None):
+    """Returns True if the tasks of origins x, lengths and heights satisfy the condition (op, limit) at each time point lo <= t < hi of the
+    horizon (lo, hi) (Semantics 25, #354), the time points where no task is in progress (cumulated height 0) counting too; op can also be a
+    predicate on the cumulated height. Without horizon (only for le and lt, with limits that are not negative and heights that are not negative,
+    so that the time points where no task is in progress do not matter), the time points are those where a task is in progress."""
     if ends is not None and any(x[i] + lengths[i] != ends[i] for i in range(len(x))):
         return False
+    assert horizon is not None or op in ("le", "lt")
     check = op if callable(op) else (lambda s: OPERATORS[op](s, limit))
-    times = {t for i in range(len(x)) for t in range(x[i], x[i] + lengths[i])}
-    return check(0) and all(check(sum(heights[i] for i in range(len(x)) if x[i] <= t < x[i] + lengths[i])) for t in times)
+    times = range(*horizon) if horizon is not None else {t for i in range(len(x)) for t in range(x[i], x[i] + lengths[i])}
+    return all(check(sum(heights[i] for i in range(len(x)) if x[i] <= t < x[i] + lengths[i])) for t in times)
+
+
+def horizon(origins, lengths):
+    """Returns the horizon (lo, hi) for the specified domains of origins and lengths (integers for fixed lengths): lo is the smallest possible origin
+    and hi the largest possible end (#354)."""
+    return min(min(d) for d in origins), max(max(d) + (lg if isinstance(lg, int) else max(lg)) for d, lg in zip(origins, lengths))
 
 
 def check(run, solver, code, domains, predicate, args=()):
@@ -206,6 +198,7 @@ X3 = arrays(("x", 3, "range(4)"))
 D3 = [range(4)] * 3
 L, H = [1, 2, 2], [1, 2, 1]
 C = "Cumulative(origins=x, lengths=[1, 2, 2], heights=[1, 2, 1])"
+HZ3 = horizon(D3, L)  # (0, 5)
 
 
 def _text(e):
@@ -295,8 +288,8 @@ def test_cumulative_with_conditions_le_and_lt(run, solver, condition, op, limit)
     (">= 1", "ge", 1), ("> 0", "gt", 0), ("== 1", "eq", 1), ("== 0", "eq", 0), ("!= 2", "ne", 2), ("!= 3", "ne", 3),
 ], ids=["ge", "gt", "eq", "eq 0", "ne", "ne 3"])
 def test_cumulative_with_other_conditions(run, solver, condition, op, limit):
-    # the time points where no task is in progress count (sum 0): ge, gt and eq with a positive limit cannot be satisfied
-    check(run, solver, X3 + f"satisfy({C} {condition})", D3, lambda *t: cumulative(t, L, H, limit, op))
+    # decomposed (#354): the condition holds at each time point 0 <= t < 5 of the horizon, the time points where no task is in progress counting (sum 0)
+    check(run, solver, X3 + f"satisfy({C} {condition})", D3, lambda *t: cumulative(t, L, H, limit, op, horizon=HZ3))
 
 
 @pytest.mark.parametrize("condition, predicate", [
@@ -307,7 +300,7 @@ def test_cumulative_with_other_conditions(run, solver, condition, op, limit):
     ("not in range(3, 10)", lambda s: s < 3),
 ], ids=["in range", "in set", "in range without 0", "not in set", "not in range"])
 def test_cumulative_with_conditions_in_and_not_in(run, solver, condition, predicate):
-    check(run, solver, X3 + f"satisfy({C} {condition})", D3, lambda *t: cumulative(t, L, H, None, predicate))
+    check(run, solver, X3 + f"satisfy({C} {condition})", D3, lambda *t: cumulative(t, L, H, None, predicate, horizon=HZ3))
 
 
 def test_cumulative_with_a_variable_limit(run, solver):
@@ -326,6 +319,109 @@ def test_cumulative_with_a_variable_limit_given_first(run, solver):
 def test_cumulative_with_the_condition_parameter(run, solver):
     check(run, solver, X3 + "satisfy(Cumulative(origins=x, lengths=[1, 2, 2], heights=[1, 2, 1], condition=('le', 2)))", D3,
           lambda *t: cumulative(t, L, H, 2))
+
+
+# ------------------------------------------------------------------------------------------------------- decomposition (#354)
+
+@pytest.mark.parametrize("dom, domain, condition, predicate", [
+    ("range(2, 5)", range(2, 5), ">= 1", lambda s: s >= 1),
+    ("range(-2, 2)", range(-2, 2), "!= 2", lambda s: s != 2),
+    ("{0, 3}", (0, 3), "in {0, 1, 3}", lambda s: s in (0, 1, 3)),
+    ("{1, 2, 4}", (1, 2, 4), "in range(1, 4)", lambda s: 1 <= s <= 3),
+], ids=["shifted", "negative", "gap", "gaps"])
+def test_cumulative_decomposed_with_various_domains(run, solver, dom, domain, condition, predicate):
+    # the horizon is given by the domains: from the smallest possible origin to the largest possible end (excluded)
+    hz = horizon([domain] * 3, L)
+    check(run, solver, arrays(("x", 3, dom)) + f"satisfy({C} {condition})", [domain] * 3, lambda *t: cumulative(t, L, H, None, predicate, horizon=hz))
+
+
+@pytest.mark.parametrize("constraint, op", [(C + " >= z", "ge"), (C + " > z", "gt"), (C + " == z", "eq"), (C + " != z", "ne"), ("z <= " + C, "ge")],
+                         ids=["ge", "gt", "eq", "ne", "reversed"])
+def test_cumulative_decomposed_with_a_variable_limit(run, solver, constraint, op):
+    check(run, solver, X3 + f"z = Var(dom=range(3))\nsatisfy({constraint})", D3 + [range(3)],
+          lambda a, b, c, z: cumulative((a, b, c), L, H, z, op, horizon=HZ3))
+
+
+def test_cumulative_decomposed_with_an_expression_as_limit(run, solver):
+    check(run, solver, X3 + f"z = Var(dom=range(3))\nsatisfy({C} != z + 1)", D3 + [range(3)],
+          lambda a, b, c, z: cumulative((a, b, c), L, H, z + 1, "ne", horizon=HZ3))
+
+
+def test_cumulative_decomposed_with_variable_lengths_that_can_be_0(run, solver):
+    code = arrays(("x", 2, "range(3)"), ("l", 2, "range(3)")) + "satisfy(Cumulative(origins=x, lengths=l, heights=[2, 1]) != 1)"
+    hz = horizon([range(3)] * 2, [range(3)] * 2)
+    check(run, solver, code, [range(3)] * 4, lambda x0, x1, l0, l1: cumulative((x0, x1), (l0, l1), (2, 1), 1, "ne", horizon=hz))
+
+
+def test_cumulative_decomposed_with_variable_heights_that_can_be_0(run, solver):
+    code = arrays(("x", 2, "range(3)"), ("h", 2, "range(3)")) + "satisfy(Cumulative(origins=x, lengths=[2, 2], heights=h) in {0, 2})"
+    hz = horizon([range(3)] * 2, [2, 2])
+    check(run, solver, code, [range(3)] * 4, lambda x0, x1, h0, h1: cumulative((x0, x1), (2, 2), (h0, h1), None, lambda s: s in (0, 2), horizon=hz))
+
+
+def test_cumulative_decomposed_with_variable_lengths_heights_and_limit(run, solver):
+    code = arrays(("x", 2, "range(3)"), ("l", 2, "range(1, 3)"), ("h", 2, "range(3)")) + "z = Var(dom=range(3))\n" + \
+           "satisfy(Cumulative(origins=x, lengths=l, heights=h) >= z)"
+    hz = horizon([range(3)] * 2, [range(1, 3)] * 2)
+    check(run, solver, code, [range(3)] * 2 + [range(1, 3)] * 2 + [range(3)] * 3,
+          lambda x0, x1, l0, l1, h0, h1, z: cumulative((x0, x1), (l0, l1), (h0, h1), z, "ge", horizon=hz))
+
+
+@pytest.mark.parametrize("lengths, heights, condition, op, limit", [
+    ("[1, 0, 2]", "[1, 5, 1]", "!= 0", "ne", 0), ("[2, 2, 2]", "[1, 0, 2]", ">= 1", "ge", 1), ("[2, 0, 2]", "[1, 2, 0]", "== 1", "eq", 1),
+], ids=["length 0", "height 0", "both"])
+def test_cumulative_decomposed_with_zeros(run, solver, lengths, heights, condition, op, limit):
+    # a task of length 0 is never in progress, and a task of height 0 consumes nothing; they count for the horizon
+    ls, hs = eval(lengths), eval(heights)
+    hz = horizon(D3, ls)
+    check(run, solver, X3 + f"satisfy(Cumulative(origins=x, lengths={lengths}, heights={heights}) {condition})", D3,
+          lambda *t: cumulative(t, ls, hs, limit, op, horizon=hz))
+
+
+@pytest.mark.parametrize("condition, predicate", [(">= 1", lambda a, b, c: False), ("== 0", lambda a, b, c: a < b)], ids=["never", "always"])
+def test_cumulative_decomposed_without_task_in_progress(run, solver, condition, predicate):
+    # with lengths 0, the cumulated height is 0 at each time point of the horizon: the condition is known when compiling
+    check(run, solver, X3 + f"satisfy(x[0] < x[1], Cumulative(origins=x, lengths=[0, 0, 0], heights=[1, 2, 1]) {condition})", D3, predicate)
+
+
+@pytest.mark.parametrize("constraint", ["Cumulative(origins=x, lengths=[1, 2], ends=e, heights=[1, 2]) {}",
+                                        "Cumulative(tasks=[(x[0], 1, e[0], 1), (x[1], 2, e[1], 2)]) {}"], ids=["origins", "tasks"])
+@pytest.mark.parametrize("condition, op, limit", [(">= 1", "ge", 1), ("!= 1", "ne", 1)], ids=["ge", "ne"])
+def test_cumulative_decomposed_with_ends(run, solver, constraint, condition, op, limit):
+    # the ends are given by x[i] + l[i] == e[i] (the solvers do not need to handle <ends>)
+    code = arrays(("x", 2, "range(2)"), ("e", 2, "range(5)")) + f"satisfy({constraint.format(condition)})"
+    hz = horizon([range(2)] * 2, [1, 2])
+    check(run, solver, code, [range(2)] * 2 + [range(5)] * 2,
+          lambda x0, x1, e0, e1: cumulative((x0, x1), (1, 2), (1, 2), limit, op, ends=(e0, e1), horizon=hz))
+
+
+@pytest.mark.parametrize("constraint, predicate", [
+    ("Cumulative(origins=x, lengths=[1, 2, 2], heights=[1, 2, 1], condition=('ge', 1))", lambda s: s >= 1),
+    ("Cumulative(origins=x, lengths=[1, 2, 2], heights=[1, 2, 1], condition=('in', range(1, 4)))", lambda s: 1 <= s <= 3),
+    (C + ".is_in({0, 1, 3})", lambda s: s in (0, 1, 3)),
+    (C + ".not_among(range(2, 4))", lambda s: s not in (2, 3)),
+], ids=["condition ge", "condition in", "is_in", "not_among"])
+def test_cumulative_decomposed_given_otherwise(run, solver, constraint, predicate):
+    check(run, solver, X3 + f"satisfy({constraint})", D3, lambda *t: cumulative(t, L, H, None, predicate, horizon=HZ3))
+
+
+def test_cumulatives_decomposed_in_a_list(run, solver):
+    check(run, solver, X3 + f"satisfy([{C} != i for i in (1, 3)])", D3, lambda *t: cumulative(t, L, H, None, lambda s: s not in (1, 3), horizon=HZ3))
+
+
+@pytest.mark.parametrize("constraint, predicate", [
+    ("~(" + C + " >= 1)", lambda t, z: not cumulative(t, L, H, 1, "ge", horizon=HZ3)),
+    ("(" + C + " >= 1) | (z == 1)", lambda t, z: cumulative(t, L, H, 1, "ge", horizon=HZ3) or z == 1),
+    ("(z == 1) | (" + C + " >= 1)", lambda t, z: cumulative(t, L, H, 1, "ge", horizon=HZ3) or z == 1),
+    ("(z == 1) & (" + C + " != 2)", lambda t, z: cumulative(t, L, H, 2, "ne", horizon=HZ3) and z == 1),
+    ("(" + C + " >= 1) ^ (z == 1)", lambda t, z: cumulative(t, L, H, 1, "ge", horizon=HZ3) != (z == 1)),
+    ("imply(z == 1, " + C + " >= 1)", lambda t, z: z != 1 or cumulative(t, L, H, 1, "ge", horizon=HZ3)),
+    ("(" + C + " in {1, 2}) | (z == 1)", lambda t, z: cumulative(t, L, H, None, lambda s: s in (1, 2), horizon=HZ3) or z == 1),
+    ("(" + C + " not in {1, 2}) | (z == 1)", lambda t, z: cumulative(t, L, H, None, lambda s: s not in (1, 2), horizon=HZ3) or z == 1),
+], ids=["not", "or", "or reversed", "and", "xor", "imply", "in", "not in"])
+def test_cumulative_decomposed_in_logical_expressions(run, solver, constraint, predicate):
+    # the decomposition is the conjunction of its constraints, the auxiliary variables being posted outside the expression
+    check(run, solver, X3 + f"z = Var(dom=range(3))\nsatisfy({constraint})", D3 + [range(3)], lambda a, b, c, z: predicate((a, b, c), z))
 
 
 # ------------------------------------------------------------------------------------------------------- variable lengths and heights
@@ -664,12 +760,8 @@ def test_cumulative_in_logical_expressions_with_use_meta(run, constraint, tag):
     ("Cumulative(tasks=[(x[0], 1, e[0], 1), (x[1], 2, e[1], 2), (x[2], 2, e[2], 1)]) <= 2", "x[]", "1 2 2", "e[]", "1 2 1", "(le,2)"),
     ("Cumulative([Task(x[i], 2, 1) for i in range(3)]) <= 2", "x[]", "2x3", None, "1x3", "(le,2)"),
     (C + " < 3", "x[]", "1 2 2", None, "1 2 1", "(lt,3)"),
-    (C + " >= 1", "x[]", "1 2 2", None, "1 2 1", "(ge,1)"),
-    (C + " != 2", "x[]", "1 2 2", None, "1 2 1", "(ne,2)"),
-    (C + " in range(3)", "x[]", "1 2 2", None, "1 2 1", "(in,0..2)"),
-    (C + " not in {1, 2}", "x[]", "1 2 2", None, "1 2 1", "(notin,{1,2})"),
     ("2 >= " + C, "x[]", "1 2 2", None, "1 2 1", "(le,2)"),
-    ("z == " + C, "x[]", "1 2 2", None, "1 2 1", "(eq,z)"),
+    ("z >= " + C, "x[]", "1 2 2", None, "1 2 1", "(le,z)"),
     ("Cumulative(origins=[x[2], x[0]], lengths=[1, 2], heights=[1, 2]) <= 2", "x[2] x[0]", "1 2", None, "1 2", "(le,2)"),
 ])
 def test_xcsp3_cumulative(run, constraint, origins, lengths, ends, heights, condition):
@@ -678,6 +770,37 @@ def test_xcsp3_cumulative(run, constraint, origins, lengths, ends, heights, cond
     c = r.xml.find("constraints/cumulative")
     assert c is not None, r.report()
     assert [_text(c.find(tag)) for tag in ("origins", "lengths", "ends", "heights", "condition")] == [origins, lengths, ends, heights, condition], r.report()
+
+
+@pytest.mark.parametrize("constraint", [
+    C + " >= 1", C + " > 0", C + " == 2", C + " != 2", C + " in range(3)", C + " not in {1, 2}", "z == " + C, C + " >= z",
+    "Cumulative(origins=x, lengths=[1, 2, 2], ends=e, heights=[1, 2, 1]) >= 1", "Cumulative(origins=x, lengths=l, heights=h) != 2",
+    "Cumulative(origins=x, lengths=[1, 2, 2], heights=[1, 2, 1], condition=('ge', 1))",
+])
+def test_xcsp3_cumulative_decomposed(run, constraint):
+    # with a condition other than lt and le, no constraint cumulative is written, but its decomposition (#354)
+    r = run(X3 + arrays(("l", 3, "range(3)"), ("h", 3, "range(1, 3)"), ("e", 3, "range(8)")) + f"z = Var(dom=range(4))\nsatisfy({constraint})")
+    assert r.ok, r.report()
+    assert r.xml.find(".//cumulative") is None and r.xml.find(".//sum") is not None, r.report()
+
+
+@pytest.mark.parametrize("condition", ["== 1", "== 0", "in {0, 1}"])
+def test_xcsp3_cumulative_decomposed_never_satisfied(run, condition):
+    # the cumulated height is at least 2 at the start of the second task (height 2): a single false constraint, without auxiliary variable
+    r = run(X3 + f"satisfy({C} {condition})")
+    assert r.ok and "trivially false" in r.stdout, r.report()
+    assert [e.tag for e in r.xml.find("constraints")] == ["extension"] and r.xml.find("variables/array[@id='aux_gb']") is None, r.report()
+
+
+def test_xcsp3_cumulative_decomposed_at_its_time_points(run):
+    # an auxiliary variable for the cumulated height at the smallest possible origin 0 and at the end of each task, but not at the starts (a task
+    # being in progress at its start, the cumulated height is at least 1 there); the end x[i] + 2 can be the end 5 of the horizon, not a time point
+    r = run(X3 + f"satisfy({C} >= 1)")
+    assert r.ok, r.report()
+    groups = {_text(g.find("intension")): [_text(a) for a in g.findall("args")] for g in r.xml.iter("group")}
+    assert groups == {"ge(%0,1)": ["aux_gb[0]", "aux_gb[1]"], "or(ge(add(%0,2),5),ge(%1,1))": ["x[1] aux_gb[2]", "x[2] aux_gb[3]"]}, r.report()
+    assert [_text(c.find("list")) for c in r.xml.iter("sum")][0] == "le(x[0],0) le(x[1],0) le(x[2],0)", r.report()
+    assert [_text(c.find("condition")) for c in r.xml.iter("sum")] == [f"(eq,aux_gb[{i}])" for i in range(4)], r.report()
 
 
 def test_xcsp3_cumulatives_in_a_group(run):

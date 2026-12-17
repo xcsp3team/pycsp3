@@ -1318,6 +1318,35 @@ class ConstraintDummyConstant(ConstraintUnmergeable):
 ''' PartialConstraints and ScalarProduct '''
 
 
+class Decomposition(list):
+    # the constraints decomposing a constraint (as a Cumulative whose condition is not lt or le, #354), posted as a list of constraints;
+    # in a logical expression, the decomposition is the conjunction of these constraints
+
+    def to_node(self):
+        return functions.conjunction(self) if len(self) > 0 else ConstraintDummyConstant(1)
+
+    def __invert__(self):
+        return ~self.to_node()
+
+    def __or__(self, other):
+        return self.to_node() | other
+
+    def __ror__(self, other):
+        return other | self.to_node()
+
+    def __and__(self, other):
+        return self.to_node() & other
+
+    def __rand__(self, other):
+        return other & self.to_node()
+
+    def __xor__(self, other):
+        return self.to_node() ^ other
+
+    def __rxor__(self, other):
+        return other ^ self.to_node()
+
+
 class PartialConstraint:  # constraint whose condition has not been given such as 'Sum', 'Count', 'Element', 'maximum', etc.
     def __init__(self, constraint):
         self.constraint = constraint
@@ -1329,6 +1358,8 @@ class PartialConstraint:  # constraint whose condition has not been given such a
             k = c.known_result()
             if k is not None:
                 return ConstraintDummyConstant(k)
+        if isinstance(c, ConstraintCumulative) and c.arguments[TypeCtrArg.CONDITION].content.operator not in (TypeConditionOperator.LT, TypeConditionOperator.LE):
+            return functions._cumulative_decomposition(c)  # the solvers only accept lt and le (#354)
         return ECtr(c)
 
     def add_condition(self, operator, right_operand):
@@ -1533,17 +1564,21 @@ class PartialConstraint:  # constraint whose condition has not been given such a
         assert is_2d_list(lst, int) and isinstance(index, Variable)
         return (index, item) in sorted([(i, v) for i, t in enumerate(lst) for v in t])
 
+    def _with_set_condition(self, operator, right_operand):
+        c = self.constraint.copy().set_condition(operator, right_operand)
+        return PartialConstraint.complete(c) if isinstance(c, ConstraintCumulative) else ECtr(c)  # a Cumulative with in or notin is decomposed (#354)
+
     def among(self, right_operand):
-        return ECtr(self.constraint.copy().set_condition(TypeConditionOperator.IN, right_operand))
+        return self._with_set_condition(TypeConditionOperator.IN, right_operand)
 
     def is_in(self, right_operand):
-        return ECtr(self.constraint.copy().set_condition(TypeConditionOperator.IN, right_operand))
+        return self._with_set_condition(TypeConditionOperator.IN, right_operand)
 
     def not_among(self, right_operand):
-        return ECtr(self.constraint.copy().set_condition(TypeConditionOperator.NOTIN, right_operand))
+        return self._with_set_condition(TypeConditionOperator.NOTIN, right_operand)
 
     def is_not_in(self, right_operand):
-        return ECtr(self.constraint.copy().set_condition(TypeConditionOperator.NOTIN, right_operand))
+        return self._with_set_condition(TypeConditionOperator.NOTIN, right_operand)
 
     def __str__(self):
         c = self.constraint
@@ -2223,6 +2258,8 @@ def manage_global_indirection(*args, also_pc=False):
             elif isinstance(scp, int):
                 assert is_1d_list(table, Variable)
                 arg = functions.disjunction(x == scp for x in table if x)
+            elif isinstance(scp, PartialConstraint) and isinstance(scp.constraint, ConstraintCumulative):  # decomposed (#354)
+                arg = scp.is_in(table).to_node()
             else:
                 # unary table constraint transformed into an intensional expression/tree
                 arg = functions.belong(scp, table)
@@ -2241,8 +2278,12 @@ def manage_global_indirection(*args, also_pc=False):
             elif isinstance(scp, int):
                 assert is_1d_list(table, Variable)
                 arg = functions.conjunction(x != scp for x in table if x)
+            elif isinstance(scp, PartialConstraint) and isinstance(scp.constraint, ConstraintCumulative):  # decomposed (#354)
+                arg = scp.is_not_in(table).to_node()
             else:
                 arg = functions.not_belong(scp, table)
+        elif isinstance(arg, Decomposition):
+            arg = arg.to_node()
         elif isinstance(arg, ECtr):
             gi = global_indirection(arg.constraint)
             if gi is None:
