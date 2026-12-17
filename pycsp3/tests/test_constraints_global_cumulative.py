@@ -15,30 +15,30 @@ import pytest
 from harness import assert_fails, assert_optimum, assert_solutions, brute_force, bug, bug_for
 
 # Bugs of PyCSP3 (issues)
-TASKS_ITERABLE = "#P1: Cumulative() fails when the tasks are given by an iterable such as zip() (TypeError: 'zip' object is not subscriptable)"
-RANGES = "#P2: Cumulative() refuses a range given as lengths or heights (TypeError: Wrong type for [range(1, 4)])"
-FEWER_THAN_TWO_TASKS = ("#P3: Cumulative() with fewer than two tasks: with tasks=, the end and a length that can be 0 are lost; with origins=, a "
+TASKS_ITERABLE = "#345: Cumulative() fails when the tasks are given by an iterable such as zip() (TypeError: 'zip' object is not subscriptable)"
+RANGES = "#346: Cumulative() refuses a range given as lengths or heights (TypeError: Wrong type for [range(1, 4)])"
+FEWER_THAN_TWO_TASKS = ("#347: Cumulative() with fewer than two tasks: with tasks=, the end and a length that can be 0 are lost; with origins=, a "
                         "constraint cumulative with one task or no task is written (XCSP3 requires two tasks; ACE and CHOCO fail without task)")
-BOOLEANS = "#P4: Cumulative() accepts Booleans as lengths and heights (True is written as is, or confused with 1)"
-NEGATIVE = "#P5: Cumulative() accepts negative lengths and heights (NoOverlap() refuses negative lengths since #340)"
-INVALID_ARGUMENTS = "#P6: Cumulative() gives an AssertionError without message or an internal TypeError for some invalid arguments"
-ENDS = ("#P7: Cumulative() refuses integers and expressions as ends (they are replaced by auxiliary variables for origins, lengths and heights), "
+BOOLEANS = "#348: Cumulative() accepts Booleans as lengths and heights (True is written as is, or confused with 1)"
+NEGATIVE = "#349: Cumulative() accepts negative lengths and heights (NoOverlap() refuses negative lengths since #340)"
+INVALID_ARGUMENTS = "#350: Cumulative() gives an AssertionError without message or an internal TypeError for some invalid arguments"
+ENDS = ("#351: Cumulative() refuses integers and expressions as ends (they are replaced by auxiliary variables for origins, lengths and heights), "
         "and reports a None in ends as a wrong number of ends")
-ARITHMETIC_TERM = "#P8: a component Cumulative used as an arithmetic term gives an AssertionError without message"
-OBJECTIVE = "#P9: minimize(Cumulative(...)) writes an objective of type cumulative, which is not part of XCSP3 (NullPointerException in ACE and CHOCO)"
-OTHER_CONDITIONS = ("#P10: Cumulative() with a condition other than le and lt (question): ge, gt and eq with a positive limit can never be satisfied "
-                    "(Semantics 25), and the solvers disagree (PR #N: ACE3, CHOCO1, cosoco1)")
+ARITHMETIC_TERM = "#352: a component Cumulative used as an arithmetic term gives an AssertionError without message"
+OBJECTIVE = "#353: minimize(Cumulative(...)) writes an objective of type cumulative, which is not part of XCSP3 (NullPointerException in ACE and CHOCO)"
+OTHER_CONDITIONS = ("#354: Cumulative() with a condition other than le and lt (question): ge, gt and eq with a positive limit can never be satisfied "
+                    "(Semantics 25), and the solvers disagree (PR #344: ACE3, CHOCO1, cosoco1)")
 EMPTY_SUPPORTS = ("(to be reported) ACE and CHOCO fail on a table with an empty set of supports, recognized as false by the parser "
                   "(buildCtrFalse(): RuntimeException: Constraint with only conflicts)")
 
-# Bugs of the solvers (to be reported in the repositories of the solvers, see the description of the PR)
-ACE_NEGATIVE_ORIGINS = "PR #N, ACE1: ACE: ERROR without message (control in Cumulative) when an origin can be negative"
-ACE_SHARED = ("PR #N, ACE2: ACE fails when a variable is shared by two tasks (ArrayIndexOutOfBoundsException in Cumulative.isSatisfiedBy) or is both an "
+# Bugs of the solvers (sections of the description of PR #344, to be reported in the repositories of the solvers)
+ACE_NEGATIVE_ORIGINS = "PR #344, ACE1: ACE: ERROR without message (control in Cumulative) when an origin can be negative"
+ACE_SHARED = ("PR #344, ACE2: ACE fails when a variable is shared by two tasks (ArrayIndexOutOfBoundsException in Cumulative.isSatisfiedBy) or is both an "
               "origin and a length (ERROR without message, control in CumulativeVarW.maxWidth)")
-CHOCO_DUPLICATES = "PR #N, CHOCO1: CHOCO gives solutions several times"
-CHOCO_ENDS = "PR #N, CHOCO2: CHOCO ignores <ends> (wrong solutions, the ends being free)"
-COSOCO_OPERATOR = "PR #N, cosoco1: cosoco ignores the operator of the condition (lt, in and notin are handled as le)"
-COSOCO_NEGATIVE_ORIGINS = "PR #N, cosoco2: cosoco: Solution Error (constraint Cumulative is not valid) when an origin can be negative"
+CHOCO_DUPLICATES = "PR #344, CHOCO1: CHOCO gives solutions several times"
+CHOCO_ENDS = "PR #344, CHOCO2: CHOCO ignores <ends> (wrong solutions, the ends being free)"
+COSOCO_OPERATOR = "PR #344, cosoco1: cosoco ignores the operator of the condition (lt, in and notin are handled as le)"
+COSOCO_NEGATIVE_ORIGINS = "PR #344, cosoco2: cosoco: Solution Error (constraint Cumulative is not valid) when an origin can be negative"
 
 # Cases that a solver says it does not handle (skipped)
 ACE_ENDS = "ACE: <ends> is not implemented (unimplemented case for cumulative)"
