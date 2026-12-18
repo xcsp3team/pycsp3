@@ -5,7 +5,7 @@ import types
 from collections import namedtuple
 from collections.abc import Iterable
 
-from pycsp3.classes.auxiliary.conditions import Condition, ConditionInterval, ConditionSet, eq, le
+from pycsp3.classes.auxiliary.conditions import Condition, ConditionValue, ConditionVariable, ConditionInterval, ConditionSet, eq, le
 from pycsp3.classes.auxiliary.enums import TypeOrderedOperator, TypeConditionOperator, TypeVar, TypeCtr, TypeCtrArg, TypeRank
 from pycsp3.classes.auxiliary.diagrams import Automaton, MDD
 from pycsp3.classes.entities import (
@@ -20,7 +20,7 @@ from pycsp3.classes.main.constraints import (
     ConstraintDisjoint, ConstraintPrecedence, ConstraintSum, ConstraintCount, ConstraintNValues, ConstraintCardinality, ConstraintMaximum,
     ConstraintMinimum, ConstraintMaximumArg, ConstraintMinimumArg, ConstraintElement, ConstraintElementMatrix, ConstraintChannel, ConstraintNoOverlap,
     ConstraintCumulative, ConstraintBinPacking, ConstraintKnapsack, ConstraintFlow, ConstraintCircuit, ConstraintClause, ConstraintAdhoc, ConstraintRefutation,
-    ConstraintDummyConstant, ConstraintSlide, PartialConstraint, ScalarProduct, auxiliary, manage_global_indirection)
+    ConstraintDummyConstant, ConstraintSlide, PartialConstraint, ScalarProduct, Decomposition, auxiliary, manage_global_indirection)
 from pycsp3.classes.main.objectives import ObjectiveExpression, ObjectivePartial
 from pycsp3.classes.main.variables import Domain, Variable, VariableInteger, VariableSymbolic, check_no_boolean
 from pycsp3.classes.nodes import TypeNode, Node, neg_var
@@ -4176,7 +4176,98 @@ def Cumulative(tasks=None, *, origins=None, lengths=None, ends=None, heights=Non
     for name, values in (("lengths", lengths), ("heights", heights), ("ends", ends)):
         if values is not None and len(values) != len(origins):
             error("In Cumulative(), the number of " + name + " (" + str(len(values)) + ") must be the number of origins (" + str(len(origins)) + ")")
-    return _wrapping_by_complete_or_partial_constraint(ConstraintCumulative(origins, lengths, ends, heights, Condition.build_condition(condition)))
+    ctr = ConstraintCumulative(origins, lengths, ends, heights, Condition.build_condition(condition))
+    return PartialConstraint(ctr) if condition is None else PartialConstraint.complete(ctr)  # decomposed if the condition is not lt or le (#354)
+
+
+def _cumulative_decomposition(ctr):
+    # A Cumulative whose condition is neither (lt,k) nor (le,k), which the solvers do not accept, is decomposed (#354). The condition holds at every
+    # time point t of the horizon lo <= t < hi, lo being the smallest possible origin and hi the largest possible end (largest origin plus largest
+    # length), the idle time points included (the cumulated height being 0 there). As the cumulated height only changes at the start or the end
+    # of a task, the condition is posted at lo, and at every start and every end that is in the horizon (an end equal to hi is not), for an
+    # auxiliary variable equal to the cumulated height (the sum of the heights of the tasks in progress)
+    args = ctr.arguments
+    x, l, e, h = (args[a].content for a in (TypeCtrArg.ORIGINS, TypeCtrArg.LENGTHS, TypeCtrArg.ENDS, TypeCtrArg.HEIGHTS))
+    condition = args[TypeCtrArg.CONDITION].content
+    op = condition.operator
+    k = condition.value if isinstance(condition, ConditionValue) else condition.variable if isinstance(condition, ConditionVariable) else \
+        range(condition.min, condition.max + 1) if isinstance(condition, ConditionInterval) else condition.t
+    lb, ub = (lambda v: v if isinstance(v, int) else v.dom.smallest_value()), (lambda v: v if isinstance(v, int) else v.dom.greatest_value())
+    n = len(x)
+    lo, hi = min(lb(x[i]) for i in range(n)), max(ub(x[i]) + ub(l[i]) for i in range(n))
+    ends = [x[i] + l[i] for i in range(n)] if e is None else e
+    end_lb = [lb(x[i]) + lb(l[i]) if e is None else max(lb(e[i]), lb(x[i]) + lb(l[i])) for i in range(n)]
+    end_ub = [ub(x[i]) + ub(l[i]) if e is None else min(ub(e[i]), ub(x[i]) + ub(l[i])) for i in range(n)]
+    ctrs = [] if e is None else [x[i] + l[i] == e[i] for i in range(n)]
+    tasks = [i for i in range(n) if ub(l[i]) > 0 and (lb(h[i]), ub(h[i])) != (0, 0)]  # the tasks that can be in progress with a height
+
+    def in_progress(i, b):  # True, False or a node: the task i is in progress at the time point b
+        if isinstance(b, int):
+            p1 = True if ub(x[i]) <= b else False if lb(x[i]) > b else x[i] <= b
+            p2 = True if end_lb[i] > b else False if end_ub[i] <= b else b < ends[i]
+        else:
+            p1, p2 = x[i] <= b, b < ends[i]
+        return False if p1 is False or p2 is False else p2 if p1 is True else p1 if p2 is True else both(p1, p2)
+
+    def decided(a, b):  # True (False) if the condition holds for every value (no value) of a..b, None if it is not known
+        if isinstance(k, Variable):
+            return None
+        if op in (TypeConditionOperator.IN, TypeConditionOperator.NOTIN):
+            inside = max(0, min(b, k.stop - 1) - max(a, k.start) + 1) if isinstance(k, range) else sum(1 for v in k if a <= v <= b)
+            res = True if inside == b - a + 1 else False if inside == 0 else None
+            return res if res is None or op == TypeConditionOperator.IN else not res
+        every, none = {TypeConditionOperator.GE: (a >= k, b < k), TypeConditionOperator.GT: (a > k, b <= k),
+                       TypeConditionOperator.EQ: (a == b == k, k < a or b < k), TypeConditionOperator.NE: (k < a or b < k, a == b == k)}[op]
+        return True if every else False if none else None
+
+    def holds(c, terms, a, b):  # True, False or a node: the condition holds for the cumulated height c + sum(terms), whose values are in a..b
+        res = decided(a, b)
+        if res is not None:
+            return res
+        if len(terms) == 0:  # the limit is a variable
+            return Node.build(op, c, k)
+        load = Sum(terms)
+        z = auxiliary().replace_partial_constraint(load) if isinstance(load, PartialConstraint) else load
+        z = auxiliary().replace_node(z) if isinstance(z, Node) else z
+        if op in (TypeConditionOperator.IN, TypeConditionOperator.NOTIN):
+            values = range(k.start - c, k.stop - c) if isinstance(k, range) else {v - c for v in k}
+            res = belong(z, values) if op == TypeConditionOperator.IN else not_belong(z, values)
+            return res if not isinstance(res, ConstraintDummyConstant) else res.val == 1
+        if isinstance(k, Variable):
+            return Node.build(op, z, k) if c == 0 else Node.build(op, z + c, k)
+        return Node.build(op, z, k - c)
+
+    def height_at(b, j, start):  # the cumulated height c + sum(terms) at the time point b (the start or the end of the task j if not None)
+        c, terms, a, d = 0, [], 0, 0  # the values of the cumulated height are in c+a..c+d
+        for i in tasks:
+            p = in_progress(i, b) if i != j else False if not start else True if lb(l[j]) > 0 else l[j] > 0  # j is not in progress at its end
+            if p is False:
+                continue
+            if p is True and isinstance(h[i], int):
+                c += h[i]
+                continue
+            terms.append(h[i] if p is True else p if isinstance(h[i], int) and h[i] == 1 else h[i] * p)
+            a, d = (a + lb(h[i]), d + ub(h[i])) if p is True else (a + min(0, lb(h[i])), d + max(0, ub(h[i])))
+        return c, terms, c + a, c + d
+
+    def condition_at(b, blo, bhi, height):  # the condition at the time point b, whose values are in blo..bhi
+        guards = ([b < lo] if blo < lo else []) + ([b >= hi] if bhi >= hi else [])  # b may be outside the horizon
+        res = holds(*height)
+        if res is True:
+            return None
+        if res is False:
+            return disjunction(guards)
+        return res if len(guards) == 0 else disjunction(guards + [res])
+
+    if lo >= hi:  # the horizon is empty
+        return Decomposition(ctrs)
+    points = [(lo, lo, lo, None, True)] + [(x[j], lb(x[j]), ub(x[j]), j, True) for j in tasks] + \
+             [(ends[j], end_lb[j], end_ub[j], j, False) for j in tasks]
+    heights = [height_at(b, j, start) for b, _, _, j, start in points]
+    if any(lo <= blo and bhi < hi and decided(height[2], height[3]) is False for (_, blo, bhi, _, _), height in zip(points, heights)):
+        return Decomposition([ConstraintDummyConstant(0)])  # the condition does not hold at a time point of the horizon: the constraint cannot hold
+    ctrs.extend(condition_at(b, blo, bhi, height) for (b, blo, bhi, _, _), height in zip(points, heights))
+    return Decomposition(c for c in ctrs if c is not None)
 
 
 @_constants_as_integers
